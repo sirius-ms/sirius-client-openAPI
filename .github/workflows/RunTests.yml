@@ -27,6 +27,12 @@ jobs:
     with:
       sirius_version: ${{ inputs.sirius_version }}
 
+  RustTest:
+    uses: ./.github/workflows/RustTest.yml
+    secrets: inherit
+    with:
+      sirius_version: ${{ inputs.sirius_version }}
+
   CompatGate:
     # The backward compatibility gate for SDK users, and the check to require in the branch
     # protection of the base branch.

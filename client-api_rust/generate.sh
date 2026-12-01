@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Generate and post-process the Rust SIRIUS client. Run from the repository root.
+# OPENAPI_GENERATOR overrides the generator command, e.g. "java -jar openapi-generator-cli-7.27.jar" in CI.
 set -euo pipefail
+read -r -a generator <<< "${OPENAPI_GENERATOR:-openapi-generator}"
 packageVersion=$(cat .updater/api/packageVersion.txt)
 out=client-api_rust/generated
 rm -rf "$out/src" "$out/docs"
-openapi-generator generate -i .updater/api/api-docs-enums.json -c .updater/config/Rust/config.json \
+"${generator[@]}" generate -i .updater/api/api-docs-enums.json -c .updater/config/Rust/config.json \
   -g rust -o "$out" --additional-properties=packageVersion="$packageVersion"
 
 # Generator bugs in the reqwest-trait multipart template:
