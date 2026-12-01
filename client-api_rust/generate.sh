@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Generate and post-process the Rust SIRIUS client. Run from the repository root.
+# OPENAPI_GENERATOR overrides the generator command, e.g. "java -jar openapi-generator-cli-7.27.jar" in CI.
+set -euo pipefail
+read -r -a generator <<< "${OPENAPI_GENERATOR:-openapi-generator}"
+packageVersion=$(cat .updater/api/packageVersion.txt)
+out=client-api_rust/generated
+rm -rf "$out/src" "$out/docs"
+"${generator[@]}" generate -i .updater/api/api-docs-enums.json -c .updater/config/Rust/config.json \
+  -g rust -o "$out" --additional-properties=packageVersion="$packageVersion"
+
+# Generator bugs in the reqwest-trait multipart template:
+# - object params are typed models::models::X
+# - file arrays are read from the undefined camelCase spec name instead of iterating the Vec<PathBuf> param
+# - object parts are sent via to_string(), which models do not implement; the spec encodes them as application/json
+perl -0777 -pi -e '
+  s/models::models::/models::/g;
+  s{if let Some\(ref path\) = (\w+) \{\n(\s*)local_var_form = local_var_form\.file\("(\w+)", path\.as_os_str\(\)\)\.await\?;\n(\s*)\}}{
+    my ($param, $indent, $field, $close) = ($1, $2, $3, $4);
+    $param =~ s/([A-Z])/_\l$1/g;
+    "for path in &$param {\n${indent}local_var_form = local_var_form.file(\"$field\", path).await?;\n${close}}"
+  }ge;
+  s{local_var_form\.text\("(\w+)", (\w+)\.to_string\(\)\)}{local_var_form.part("$1", reqwest::multipart::Part::text(serde_json::to_string(&$2)?).mime_str("application/json")?)}g;
+' "$out"/src/apis/*.rs
+if grep -rnE 'models::models::|if let Some\(ref path\)|local_var_form\.text\(.*to_string|local_var_form\.(file|part|text)\(""' "$out/src/apis"; then
+  echo "multipart patches no longer match the generator output" >&2
+  exit 1
+fi
+
+# Custom components that cannot be generated
+cp client-api_rust/sirius_api.rs "$out/src/sirius_api.rs"
+cp client-api_rust/sirius_sdk.rs "$out/src/sirius_sdk.rs"
+cat >> "$out/src/lib.rs" <<'EOF'
+
+// SDK
+pub mod sirius_api;
+pub mod sirius_sdk;
+pub use apis::Api;
+pub use sirius_api::SiriusApi;
+pub use sirius_sdk::{SdkError, SiriusSdk, StartOptions};
+EOF
+# SiriusSdk and SiriusApi poll with tokio::time
+perl -pi -e 's/^(async-trait = .*)$/$1\ntokio = { version = "^1.46.0", features = ["time"] }/' "$out/Cargo.toml"
+grep -q '^tokio = ' "$out/Cargo.toml"
+# Integration tests in generated/tests (kept across regeneration) run on the tokio test runtime
+printf '\n[dev-dependencies]\ntokio = { version = "^1.46.0", features = ["macros", "rt-multi-thread"] }\n' >> "$out/Cargo.toml"

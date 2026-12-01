@@ -1,0 +1,88 @@
+name: RustTest
+
+on:
+  workflow_dispatch:
+    inputs:
+      sirius_version:
+        description: "SIRIUS version to use for testing"
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      sirius_version:
+        required: false
+        type: string
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SIRIUS_USER: ${{ secrets.SIRIUS_USER }}
+      SIRIUS_PW: ${{ secrets.SIRIUS_PW }}
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        working-directory: client-api_rust/generated
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client-api_rust/generated
+      - name: Lint with clippy
+        # Only the hand-written SDK files and the tests fail the build; generated code keeps its warnings.
+        run: |
+          cargo clippy --tests --message-format=short 2>&1 | tee clippy.log
+          if grep -E '^(src/sirius_(sdk|api)\.rs|tests/)' clippy.log; then
+            echo "::error::clippy reported issues in hand-written Rust code"
+            exit 1
+          fi
+      - name: Build tests
+        id: build
+        # Compile before SIRIUS starts so compile errors are reported on their own.
+        run: cargo test --no-run
+      - name: Determine SIRIUS version
+        id: sirius_version
+        working-directory: .
+        run: |
+          if [ -n "${{ inputs.sirius_version }}" ]; then
+            echo "Using version from workflow input: ${{ inputs.sirius_version }}"
+            echo "version=${{ inputs.sirius_version }}" >> $GITHUB_OUTPUT
+          elif [ -f ".updater/api/packageVersion.txt" ]; then
+            version=$(cat .updater/api/packageVersion.txt)
+            echo "Using version from packageVersion.txt: $version"
+            echo "version=$version" >> $GITHUB_OUTPUT
+          else
+            echo "No version found — defaulting to latest."
+            version=$(curl -s https://api.github.com/repos/sirius-ms/sirius/releases/latest | jq -r '.tag_name' | sed 's/^v//')
+            echo "version=$version" >> $GITHUB_OUTPUT
+          fi
+      - name: Download SIRIUS
+        working-directory: .updater/api
+        run: |
+          version="${{ steps.sirius_version.outputs.version }}"
+          url="https://github.com/sirius-ms/sirius/releases/download/v${version}/sirius-${version}-linux-x64.zip"
+          echo "Downloading $url"
+          wget -nv "$url" -O sirius-${version}-linux-x64.zip
+          unzip -q sirius-${version}-linux-x64.zip
+      - name: Unset DISPLAY
+        run: echo "JAVA_TOOL_OPTIONS=-Djava.awt.headless=true" >> $GITHUB_ENV
+      - name: Run Rest Api
+        working-directory: .
+        run: bash .updater/api/sirius/bin/sirius REST -p 8080 -s &
+      - name: Wait for Api to start
+        id: api_start
+        timeout-minutes: 5
+        run: while ! nc -z localhost 8080; do sleep 0.1; done
+      - name: Test against SIRIUS
+        # The test logs in with SIRIUS_USER/SIRIUS_PW and attaches to the running instance instead of starting one.
+        if: always() && steps.build.outcome == 'success' && steps.api_start.outcome == 'success'
+        env:
+          SIRIUS_PORT: "8080"
+        run: cargo test -- --nocapture

@@ -1,0 +1,6 @@
+{
+	"packageName" : "sirius-client",
+	"library" : "reqwest-trait",
+	"topLevelApiClient" : true,
+	"hideGenerationTimestamp": true
+}
