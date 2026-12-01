@@ -9,15 +9,447 @@
  */
 
 
+use async_trait::async_trait;
 use reqwest;
+use std::sync::Arc;
 use serde::{Deserialize, Serialize, de::Error as _};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
-use tokio::fs::File as TokioFile;
-use tokio_util::codec::{BytesCodec, FramedRead};
+use super::{Error, configuration};
+use crate::apis::ContentType;
+
+#[async_trait]
+pub trait SearchableDatabasesApi: Send + Sync {
+
+    /// POST /api/databases
+    ///
+    /// Register existing custom database files with this SIRIUS instance, so that they become searchable.  <p>  Use this to make databases that already exist on disk available again, for example after reinstalling  SIRIUS or when sharing a database file with a colleague. The files are opened in place, not copied.
+    async fn add_databases<'request_body>(&self, request_body: Vec<String>) -> Result<Vec<models::SearchableDatabase>, Error<AddDatabasesError>>;
+
+    /// POST /api/databases/{databaseId}
+    ///
+    /// Create a new, empty custom database.  <p>  The new database is created on disk and registered with this SIRIUS instance, so it can immediately be  used as a search parameter and imported into via the import endpoint. It contains no structures and no  reference spectra until something is imported.
+    async fn create_database<'database_id, 'searchable_database_parameters>(&self, database_id: &'database_id str, searchable_database_parameters: Option<models::SearchableDatabaseParameters>) -> Result<models::SearchableDatabase, Error<CreateDatabaseError>>;
+
+    /// GET /api/databases/custom
+    ///
+    /// List only the custom databases, that is the structure databases and spectral libraries the user has  created or added. These are the databases that can be modified and imported into.
+    async fn get_custom_databases<'include_stats, 'include_with_errors>(&self, include_stats: Option<bool>, include_with_errors: Option<bool>) -> Result<Vec<models::SearchableDatabase>, Error<GetCustomDatabasesError>>;
+
+    /// GET /api/databases/{databaseId}
+    ///
+    /// Get a single searchable database by its id.
+    async fn get_database<'database_id, 'include_stats>(&self, database_id: &'database_id str, include_stats: Option<bool>) -> Result<models::SearchableDatabase, Error<GetDatabaseError>>;
+
+    /// GET /api/databases
+    ///
+    /// List all searchable databases, both the ones included in SIRIUS and the custom ones added by the user.  <p>  A searchable database provides structures and reference spectra (optional), and can be selected as a search  parameter for structure database search and spectral library search. Note that every imported spectral  library also acts as a structure database.
+    async fn get_databases<'include_stats, 'include_with_errors>(&self, include_stats: Option<bool>, include_with_errors: Option<bool>) -> Result<Vec<models::SearchableDatabase>, Error<GetDatabasesError>>;
+
+    /// GET /api/databases/included
+    ///
+    /// List only the databases that ship with SIRIUS, such as PubChem and the bio databases. These are  read-only: they cannot be imported into, modified or removed.
+    async fn get_included_databases<'include_stats>(&self, include_stats: Option<bool>) -> Result<Vec<models::SearchableDatabase>, Error<GetIncludedDatabasesError>>;
+
+    /// POST /api/databases/{databaseId}/import/from-files
+    ///
+    /// Start import of structure and spectra files into the specified database.
+    async fn import_into_database<'database_id, 'input_files, 'buffer_size, 'bio_transformer_parameters>(&self, database_id: &'database_id str, input_files: Vec<std::path::PathBuf>, buffer_size: Option<i32>, bio_transformer_parameters: Option<models::BioTransformerParameters>) -> Result<models::SearchableDatabase, Error<ImportIntoDatabaseError>>;
+
+    /// DELETE /api/databases/{databaseId}
+    ///
+    /// Remove a custom database from this SIRIUS instance, and optionally delete it from disk.  <p>  This is idempotent: removing a database that is not registered succeeds and does nothing, so a client  does not have to check first.
+    async fn remove_database<'database_id, 'delete>(&self, database_id: &'database_id str, delete: Option<bool>) -> Result<(), Error<RemoveDatabaseError>>;
+
+    /// PUT /api/databases/{databaseId}
+    ///
+    /// Change the settings of an existing custom database.  <p>  NOT IMPLEMENTED YET: changing the display name and the retention time matching flag of an existing database  is not supported so far, and every request currently fails. The request and response shape is settled  though, so a client can be written against this endpoint today: it will start succeeding in a future  version without any change on the client side.  <p>  Until then, create a new database with the desired settings and import into it.
+    async fn update_database<'database_id, 'searchable_database_parameters>(&self, database_id: &'database_id str, searchable_database_parameters: Option<models::SearchableDatabaseParameters>) -> Result<models::SearchableDatabase, Error<UpdateDatabaseError>>;
+}
+
+pub struct SearchableDatabasesApiClient {
+    configuration: Arc<configuration::Configuration>
+}
+
+impl SearchableDatabasesApiClient {
+    pub fn new(configuration: Arc<configuration::Configuration>) -> Self {
+        Self { configuration }
+    }
+}
 
 
-/// struct for typed errors of method [`add_databases`]
+
+#[async_trait]
+impl SearchableDatabasesApi for SearchableDatabasesApiClient {
+    /// Register existing custom database files with this SIRIUS instance, so that they become searchable.  <p>  Use this to make databases that already exist on disk available again, for example after reinstalling  SIRIUS or when sharing a database file with a colleague. The files are opened in place, not copied.
+    async fn add_databases<'request_body>(&self, request_body: Vec<String>) -> Result<Vec<models::SearchableDatabase>, Error<AddDatabasesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/databases", local_var_configuration.base_path);
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::POST, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+        local_var_req_builder = local_var_req_builder.json(&request_body);
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<AddDatabasesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Create a new, empty custom database.  <p>  The new database is created on disk and registered with this SIRIUS instance, so it can immediately be  used as a search parameter and imported into via the import endpoint. It contains no structures and no  reference spectra until something is imported.
+    async fn create_database<'database_id, 'searchable_database_parameters>(&self, database_id: &'database_id str, searchable_database_parameters: Option<models::SearchableDatabaseParameters>) -> Result<models::SearchableDatabase, Error<CreateDatabaseError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/databases/{databaseId}", local_var_configuration.base_path, databaseId=crate::apis::urlencode(database_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::POST, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+        local_var_req_builder = local_var_req_builder.json(&searchable_database_parameters);
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SearchableDatabase`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::SearchableDatabase`")))),
+            }
+        } else {
+            let local_var_entity: Option<CreateDatabaseError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// List only the custom databases, that is the structure databases and spectral libraries the user has  created or added. These are the databases that can be modified and imported into.
+    async fn get_custom_databases<'include_stats, 'include_with_errors>(&self, include_stats: Option<bool>, include_with_errors: Option<bool>) -> Result<Vec<models::SearchableDatabase>, Error<GetCustomDatabasesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/databases/custom", local_var_configuration.base_path);
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = include_stats {
+            local_var_req_builder = local_var_req_builder.query(&[("includeStats", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = include_with_errors {
+            local_var_req_builder = local_var_req_builder.query(&[("includeWithErrors", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetCustomDatabasesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Get a single searchable database by its id.
+    async fn get_database<'database_id, 'include_stats>(&self, database_id: &'database_id str, include_stats: Option<bool>) -> Result<models::SearchableDatabase, Error<GetDatabaseError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/databases/{databaseId}", local_var_configuration.base_path, databaseId=crate::apis::urlencode(database_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = include_stats {
+            local_var_req_builder = local_var_req_builder.query(&[("includeStats", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SearchableDatabase`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::SearchableDatabase`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetDatabaseError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// List all searchable databases, both the ones included in SIRIUS and the custom ones added by the user.  <p>  A searchable database provides structures and reference spectra (optional), and can be selected as a search  parameter for structure database search and spectral library search. Note that every imported spectral  library also acts as a structure database.
+    async fn get_databases<'include_stats, 'include_with_errors>(&self, include_stats: Option<bool>, include_with_errors: Option<bool>) -> Result<Vec<models::SearchableDatabase>, Error<GetDatabasesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/databases", local_var_configuration.base_path);
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = include_stats {
+            local_var_req_builder = local_var_req_builder.query(&[("includeStats", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = include_with_errors {
+            local_var_req_builder = local_var_req_builder.query(&[("includeWithErrors", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetDatabasesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// List only the databases that ship with SIRIUS, such as PubChem and the bio databases. These are  read-only: they cannot be imported into, modified or removed.
+    async fn get_included_databases<'include_stats>(&self, include_stats: Option<bool>) -> Result<Vec<models::SearchableDatabase>, Error<GetIncludedDatabasesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/databases/included", local_var_configuration.base_path);
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = include_stats {
+            local_var_req_builder = local_var_req_builder.query(&[("includeStats", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetIncludedDatabasesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Start import of structure and spectra files into the specified database.
+    async fn import_into_database<'database_id, 'input_files, 'buffer_size, 'bio_transformer_parameters>(&self, database_id: &'database_id str, input_files: Vec<std::path::PathBuf>, buffer_size: Option<i32>, bio_transformer_parameters: Option<models::BioTransformerParameters>) -> Result<models::SearchableDatabase, Error<ImportIntoDatabaseError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/databases/{databaseId}/import/from-files", local_var_configuration.base_path, databaseId=crate::apis::urlencode(database_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::POST, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = buffer_size {
+            local_var_req_builder = local_var_req_builder.query(&[("bufferSize", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+        let mut local_var_form = reqwest::multipart::Form::new();
+        for path in &input_files {
+            local_var_form = local_var_form.file("inputFiles", path).await?;
+        }
+        if let Some(local_var_param_value) = bio_transformer_parameters {
+            local_var_form = local_var_form.part("bioTransformerParameters", reqwest::multipart::Part::text(serde_json::to_string(&local_var_param_value)?).mime_str("application/json")?);
+        }
+        local_var_req_builder = local_var_req_builder.multipart(local_var_form);
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SearchableDatabase`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::SearchableDatabase`")))),
+            }
+        } else {
+            let local_var_entity: Option<ImportIntoDatabaseError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Remove a custom database from this SIRIUS instance, and optionally delete it from disk.  <p>  This is idempotent: removing a database that is not registered succeeds and does nothing, so a client  does not have to check first.
+    async fn remove_database<'database_id, 'delete>(&self, database_id: &'database_id str, delete: Option<bool>) -> Result<(), Error<RemoveDatabaseError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/databases/{databaseId}", local_var_configuration.base_path, databaseId=crate::apis::urlencode(database_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::DELETE, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = delete {
+            local_var_req_builder = local_var_req_builder.query(&[("delete", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            Ok(())
+        } else {
+            let local_var_entity: Option<RemoveDatabaseError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Change the settings of an existing custom database.  <p>  NOT IMPLEMENTED YET: changing the display name and the retention time matching flag of an existing database  is not supported so far, and every request currently fails. The request and response shape is settled  though, so a client can be written against this endpoint today: it will start succeeding in a future  version without any change on the client side.  <p>  Until then, create a new database with the desired settings and import into it.
+    async fn update_database<'database_id, 'searchable_database_parameters>(&self, database_id: &'database_id str, searchable_database_parameters: Option<models::SearchableDatabaseParameters>) -> Result<models::SearchableDatabase, Error<UpdateDatabaseError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/databases/{databaseId}", local_var_configuration.base_path, databaseId=crate::apis::urlencode(database_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::PUT, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+        local_var_req_builder = local_var_req_builder.json(&searchable_database_parameters);
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SearchableDatabase`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::SearchableDatabase`")))),
+            }
+        } else {
+            let local_var_entity: Option<UpdateDatabaseError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+}
+
+/// struct for typed errors of method [`SearchableDatabasesApi::add_databases`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum AddDatabasesError {
@@ -26,7 +458,7 @@ pub enum AddDatabasesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`create_database`]
+/// struct for typed errors of method [`SearchableDatabasesApi::create_database`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CreateDatabaseError {
@@ -36,7 +468,7 @@ pub enum CreateDatabaseError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_custom_databases`]
+/// struct for typed errors of method [`SearchableDatabasesApi::get_custom_databases`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetCustomDatabasesError {
@@ -45,7 +477,7 @@ pub enum GetCustomDatabasesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_database`]
+/// struct for typed errors of method [`SearchableDatabasesApi::get_database`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetDatabaseError {
@@ -55,7 +487,7 @@ pub enum GetDatabaseError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_databases`]
+/// struct for typed errors of method [`SearchableDatabasesApi::get_databases`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetDatabasesError {
@@ -64,7 +496,7 @@ pub enum GetDatabasesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_included_databases`]
+/// struct for typed errors of method [`SearchableDatabasesApi::get_included_databases`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetIncludedDatabasesError {
@@ -73,7 +505,7 @@ pub enum GetIncludedDatabasesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`import_into_database`]
+/// struct for typed errors of method [`SearchableDatabasesApi::import_into_database`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ImportIntoDatabaseError {
@@ -83,7 +515,7 @@ pub enum ImportIntoDatabaseError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`remove_database`]
+/// struct for typed errors of method [`SearchableDatabasesApi::remove_database`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum RemoveDatabaseError {
@@ -92,384 +524,12 @@ pub enum RemoveDatabaseError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`update_database`]
+/// struct for typed errors of method [`SearchableDatabasesApi::update_database`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum UpdateDatabaseError {
     Status500(models::ProblemDetail),
     Status400(models::ProblemDetail),
     UnknownValue(serde_json::Value),
-}
-
-
-/// Register existing custom database files with this SIRIUS instance, so that they become searchable.  <p>  Use this to make databases that already exist on disk available again, for example after reinstalling  SIRIUS or when sharing a database file with a colleague. The files are opened in place, not copied.
-#[deprecated]
-pub async fn add_databases(configuration: &configuration::Configuration, request_body: Vec<String>) -> Result<Vec<models::SearchableDatabase>, Error<AddDatabasesError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_body_request_body = request_body;
-
-    let uri_str = format!("{}/api/databases", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-    req_builder = req_builder.json(&p_body_request_body);
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<AddDatabasesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Create a new, empty custom database.  <p>  The new database is created on disk and registered with this SIRIUS instance, so it can immediately be  used as a search parameter and imported into via the import endpoint. It contains no structures and no  reference spectra until something is imported.
-pub async fn create_database(configuration: &configuration::Configuration, database_id: &str, searchable_database_parameters: Option<models::SearchableDatabaseParameters>) -> Result<models::SearchableDatabase, Error<CreateDatabaseError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_database_id = database_id;
-    let p_body_searchable_database_parameters = searchable_database_parameters;
-
-    let uri_str = format!("{}/api/databases/{databaseId}", configuration.base_path, databaseId=crate::apis::urlencode(p_path_database_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-    req_builder = req_builder.json(&p_body_searchable_database_parameters);
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SearchableDatabase`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::SearchableDatabase`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<CreateDatabaseError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// List only the custom databases, that is the structure databases and spectral libraries the user has  created or added. These are the databases that can be modified and imported into.
-pub async fn get_custom_databases(configuration: &configuration::Configuration, include_stats: Option<bool>, include_with_errors: Option<bool>) -> Result<Vec<models::SearchableDatabase>, Error<GetCustomDatabasesError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_query_include_stats = include_stats;
-    let p_query_include_with_errors = include_with_errors;
-
-    let uri_str = format!("{}/api/databases/custom", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_include_stats {
-        req_builder = req_builder.query(&[("includeStats", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_include_with_errors {
-        req_builder = req_builder.query(&[("includeWithErrors", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetCustomDatabasesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Get a single searchable database by its id.
-pub async fn get_database(configuration: &configuration::Configuration, database_id: &str, include_stats: Option<bool>) -> Result<models::SearchableDatabase, Error<GetDatabaseError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_database_id = database_id;
-    let p_query_include_stats = include_stats;
-
-    let uri_str = format!("{}/api/databases/{databaseId}", configuration.base_path, databaseId=crate::apis::urlencode(p_path_database_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_include_stats {
-        req_builder = req_builder.query(&[("includeStats", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SearchableDatabase`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::SearchableDatabase`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetDatabaseError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// List all searchable databases, both the ones included in SIRIUS and the custom ones added by the user.  <p>  A searchable database provides structures and reference spectra (optional), and can be selected as a search  parameter for structure database search and spectral library search. Note that every imported spectral  library also acts as a structure database.
-pub async fn get_databases(configuration: &configuration::Configuration, include_stats: Option<bool>, include_with_errors: Option<bool>) -> Result<Vec<models::SearchableDatabase>, Error<GetDatabasesError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_query_include_stats = include_stats;
-    let p_query_include_with_errors = include_with_errors;
-
-    let uri_str = format!("{}/api/databases", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_include_stats {
-        req_builder = req_builder.query(&[("includeStats", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_include_with_errors {
-        req_builder = req_builder.query(&[("includeWithErrors", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetDatabasesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// List only the databases that ship with SIRIUS, such as PubChem and the bio databases. These are  read-only: they cannot be imported into, modified or removed.
-pub async fn get_included_databases(configuration: &configuration::Configuration, include_stats: Option<bool>) -> Result<Vec<models::SearchableDatabase>, Error<GetIncludedDatabasesError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_query_include_stats = include_stats;
-
-    let uri_str = format!("{}/api/databases/included", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_include_stats {
-        req_builder = req_builder.query(&[("includeStats", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::SearchableDatabase&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetIncludedDatabasesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Start import of structure and spectra files into the specified database.
-pub async fn import_into_database(configuration: &configuration::Configuration, database_id: &str, input_files: Vec<std::path::PathBuf>, buffer_size: Option<i32>, bio_transformer_parameters: Option<models::BioTransformerParameters>) -> Result<models::SearchableDatabase, Error<ImportIntoDatabaseError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_database_id = database_id;
-    let p_form_input_files = input_files;
-    let p_query_buffer_size = buffer_size;
-    let p_form_bio_transformer_parameters = bio_transformer_parameters;
-
-    let uri_str = format!("{}/api/databases/{databaseId}/import/from-files", configuration.base_path, databaseId=crate::apis::urlencode(p_path_database_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
-
-    if let Some(ref param_value) = p_query_buffer_size {
-        req_builder = req_builder.query(&[("bufferSize", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-    let mut multipart_form = reqwest::multipart::Form::new();
-    for value in &p_form_input_files {
-        let file = TokioFile::open(value).await?;
-        let stream = FramedRead::new(file, BytesCodec::new());
-        let file_name = value.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let file_part = reqwest::multipart::Part::stream(reqwest::Body::wrap_stream(stream)).file_name(file_name);
-        multipart_form = multipart_form.part("inputFiles", file_part);
-    }
-    if let Some(param_value) = p_form_bio_transformer_parameters {
-        multipart_form = multipart_form.text("bioTransformerParameters", serde_json::to_string(&param_value)?);
-    }
-    req_builder = req_builder.multipart(multipart_form);
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SearchableDatabase`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::SearchableDatabase`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<ImportIntoDatabaseError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Remove a custom database from this SIRIUS instance, and optionally delete it from disk.  <p>  This is idempotent: removing a database that is not registered succeeds and does nothing, so a client  does not have to check first.
-pub async fn remove_database(configuration: &configuration::Configuration, database_id: &str, delete: Option<bool>) -> Result<(), Error<RemoveDatabaseError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_database_id = database_id;
-    let p_query_delete = delete;
-
-    let uri_str = format!("{}/api/databases/{databaseId}", configuration.base_path, databaseId=crate::apis::urlencode(p_path_database_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::DELETE, &uri_str);
-
-    if let Some(ref param_value) = p_query_delete {
-        req_builder = req_builder.query(&[("delete", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-
-    if !status.is_client_error() && !status.is_server_error() {
-        Ok(())
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<RemoveDatabaseError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Change the settings of an existing custom database.  <p>  NOT IMPLEMENTED YET: changing the display name and the retention time matching flag of an existing database  is not supported so far, and every request currently fails. The request and response shape is settled  though, so a client can be written against this endpoint today: it will start succeeding in a future  version without any change on the client side.  <p>  Until then, create a new database with the desired settings and import into it.
-pub async fn update_database(configuration: &configuration::Configuration, database_id: &str, searchable_database_parameters: Option<models::SearchableDatabaseParameters>) -> Result<models::SearchableDatabase, Error<UpdateDatabaseError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_database_id = database_id;
-    let p_body_searchable_database_parameters = searchable_database_parameters;
-
-    let uri_str = format!("{}/api/databases/{databaseId}", configuration.base_path, databaseId=crate::apis::urlencode(p_path_database_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-    req_builder = req_builder.json(&p_body_searchable_database_parameters);
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SearchableDatabase`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::SearchableDatabase`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<UpdateDatabaseError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
 }
 

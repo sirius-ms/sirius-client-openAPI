@@ -9,13 +9,1792 @@
  */
 
 
+use async_trait::async_trait;
 use reqwest;
+use std::sync::Arc;
 use serde::{Deserialize, Serialize, de::Error as _};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use super::{Error, configuration};
+use crate::apis::ContentType;
+
+#[async_trait]
+pub trait FeaturesApi: Send + Sync {
+
+    /// POST /api/projects/{projectId}/aligned-features
+    ///
+    /// Import (aligned) features into the project. Features must not exist in the project, otherwise they will be duplicated.
+    async fn add_aligned_features<'project_id, 'feature_import, 'profile, 'opt_fields>(&self, project_id: &'project_id str, feature_import: Vec<models::FeatureImport>, profile: Option<models::InstrumentProfile>, opt_fields: Option<Vec<models::AlignedFeatureOptField>>) -> Result<Vec<models::AlignedFeature>, Error<AddAlignedFeaturesError>>;
+
+    /// DELETE /api/projects/{projectId}/aligned-features/{alignedFeatureId}
+    ///
+    /// Delete feature (aligned over runs) with the given identifier from the specified project-space.
+    async fn delete_aligned_feature<'project_id, 'aligned_feature_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str) -> Result<(), Error<DeleteAlignedFeatureError>>;
+
+    /// PUT /api/projects/{projectId}/aligned-features/delete
+    ///
+    /// Delete feature (aligned over runs) with the given identifier from the specified project-space.
+    async fn delete_aligned_features<'project_id, 'request_body>(&self, project_id: &'project_id str, request_body: Vec<String>) -> Result<(), Error<DeleteAlignedFeaturesError>>;
+
+    /// PUT /api/projects/{projectId}/aligned-features/delete-by-query
+    ///
+    /// Delete all features (aligned over runs) that match the given lucene search query from the specified  project-space. The query is resolved server-side against the search index, so callers do not need to  page the matching ids to the client and send them back for deletion.
+    async fn delete_aligned_features_by_query<'project_id, 'search_query>(&self, project_id: &'project_id str, search_query: &'search_query str) -> Result<(), Error<DeleteAlignedFeaturesByQueryError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}
+    ///
+    /// Get feature (aligned over runs) with the given identifier from the specified project-space.
+    async fn get_aligned_feature<'project_id, 'aligned_feature_id, 'ms_data_search_prepared, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::AlignedFeatureOptField>>) -> Result<models::AlignedFeature, Error<GetAlignedFeatureError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features
+    ///
+    /// [DEPRECATED] Get all available features (aligned over runs) in the given project-space.  <p>  [DEPRECATED] Use /aligned-features/page instead. Loading all features at once does not scale for large  projects. This endpoint will be removed in the next major version of this API.
+    async fn get_aligned_features<'project_id, 'ms_data_search_prepared, 'opt_fields>(&self, project_id: &'project_id str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::AlignedFeatureOptField>>) -> Result<Vec<models::AlignedFeature>, Error<GetAlignedFeaturesError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/page
+    ///
+    /// Get features (aligned over runs) in the given project-space.   <h2>Supported filter syntax</h2>   <p>The filter string must contain one or more clauses. A clause is prefixed  by a field name.  </p>   Searchable fields are the indexed properties of the feature (e.g. <code>ionMass</code>, <code>name</code>,  <code>quality</code>, <code>hasMsMs</code>), its annotations addressed via dot notation  (e.g. <code>topAnnotations.structureAnnotation.structureName</code>), and project tags prefixed with the  namespace <code>tags.</code> (e.g. <code>tags.MyTag</code>).  Use the <code>searchable-fields</code> endpoint (getAlignedFeaturesSearchableFields) to list all fields that  can be searched, including their value type, whether they support word based (full text) search, and  whether results can be sorted by them.  Possible value types are <strong>text</strong>, <strong>integer</strong>, <strong>double</strong>,  <strong>boolean</strong>, <strong>date</strong>, or <strong>time</strong>.   <p>The format of the <strong>date</strong> type is <code>yyyy-MM-dd</code> and of the <strong>time</strong> type is <code>HH\\:mm\\:ss</code>.</p>   <p>A clause may be:</p>  <ul>      <li>a <strong>term</strong>: field name followed by a colon and the search term, e.g. <code>tags.MyTagA:sample</code></li>      <li>a <strong>phrase</strong>: field name followed by a colon and the search phrase in doublequotes, e.g. <code>name:&quot;Bicuculline methiodide&quot;</code></li>      <li>a <strong>regular expression</strong>: field name followed by a colon and the regex in slashes, e.g. <code>tags.MyTagA:/[mb]oat/</code></li>      <li>a <strong>comparison</strong>: field name followed by a comparison operator and a value, e.g. <code>ionMass&lt;300</code></li>      <li>a <strong>range</strong>: field name followed by a colon and an open (indiced by <code>[ </code> and <code>] </code>) or (semi-)closed range (indiced by <code>{</code> and <code>}</code>), e.g. <code>ionMass:[300 TO 400]</code></li>      <li>a <strong>boolean</strong>: boolean fields are matched as follows: e.g. <code>hasMsMs:true</code>, <code>tags.MyTagA:false</code></li>      <li>a <strong>value-less</strong>: tags without values (See TagDefinition) are matched as follows: e.g. <code>tags.MyTagA:*</code> or <code>tags.MyTagA:true</code></li>  </ul>   <p>Clauses may be <strong>grouped</strong> with brackets <code>( </code> and <code>) </code> and / or <strong>joined</strong> with <code>AND</code> or <code>OR </code> (or <code>&amp;&amp; </code> and <code>|| </code>)</p>   <h3>Example</h3>   <p>The syntax allows to build complex filter queries such as:</p>   <p><code>ionMass:[300 TO 400] AND quality:GOOD AND topAnnotations.compoundClassAnnotation.npcPathway:&quot;Alkaloids&quot; AND tags.city:&quot;new york&quot; OR tags.MyDateTag:[2023-10-01 TO 2023-12-24] OR tags.time&lt;10\\:00\\:00 </code></p>
+    async fn get_aligned_features_page<'project_id, 'page, 'size, 'sort, 'search_query, 'ms_data_search_prepared, 'opt_fields>(&self, project_id: &'project_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, search_query: Option<&'search_query str>, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::AlignedFeatureOptField>>) -> Result<models::PagedModelAlignedFeature, Error<GetAlignedFeaturesPageError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/searchable-fields
+    ///
+    /// Get all fields that can be used in the searchQuery parameter of feature (aligned over runs) endpoints.  <p>  Use this to build valid lucene queries: the field type determines which clauses are supported  (e.g. range queries like <code>ionMass:[300 TO 400]</code> for numeric fields, word based search for  full-text fields). Includes the dynamic tag fields (<code>tags.&lt;tagName&gt;</code>) of this project.  An empty list means there are no searchable fields.
+    async fn get_aligned_features_searchable_fields<'project_id>(&self, project_id: &'project_id str) -> Result<Vec<models::SearchableField>, Error<GetAlignedFeaturesSearchableFieldsError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/best-compound-classes
+    ///
+    /// Return Best matching compound classes for given formulaId.  <p>  Set of the highest scoring compound classes (CANOPUS) on each hierarchy level of the ClassyFire and NPC ontology,
+    async fn get_best_matching_compound_classes<'project_id, 'aligned_feature_id, 'formula_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str) -> Result<models::CompoundClasses, Error<GetBestMatchingCompoundClassesError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/canopus-prediction
+    ///
+    /// All predicted compound classes (CANOPUS) from ClassyFire and NPC and their probabilities,
+    async fn get_canopus_prediction<'project_id, 'aligned_feature_id, 'formula_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str) -> Result<models::CanopusPrediction, Error<GetCanopusPredictionError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/denovo-structures
+    ///
+    /// [DEPRECATED] List of de novo structure candidates (e.g. generated by MsNovelist) ranked by CSI:FingerID score for the given 'alignedFeatureId' with minimal information.  <p>  [DEPRECATED] Use /denovo-structures/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  StructureCandidates can be enriched with molecular fingerprint.
+    async fn get_de_novo_structure_candidates<'project_id, 'aligned_feature_id, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<Vec<models::StructureCandidateFormula>, Error<GetDeNovoStructureCandidatesError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/denovo-structures
+    ///
+    /// [DEPRECATED] List of de novo structure candidates (e.g. generated by MsNovelist) ranked by CSI:FingerID score for the given 'formulaId' with minimal information.  <p>  [DEPRECATED] Use /formulas/{formulaId}/denovo-structures/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  StructureCandidates can be enriched with molecular fingerprint.
+    async fn get_de_novo_structure_candidates_by_formula<'project_id, 'aligned_feature_id, 'formula_id, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<Vec<models::StructureCandidateScored>, Error<GetDeNovoStructureCandidatesByFormulaError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/denovo-structures/page
+    ///
+    /// Page of de novo structure candidates (e.g. generated by MsNovelist) ranked by CSI:FingerID score for the given 'formulaId' with minimal information.  StructureCandidates can be enriched with molecular fingerprint.
+    async fn get_de_novo_structure_candidates_by_formula_page<'project_id, 'aligned_feature_id, 'formula_id, 'page, 'size, 'sort, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<models::PagedModelStructureCandidateScored, Error<GetDeNovoStructureCandidatesByFormulaPageError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/denovo-structures/page
+    ///
+    /// Page of de novo structure candidates (e.g. generated by MsNovelist) ranked by CSI:FingerID score for the given 'alignedFeatureId' with minimal information.  StructureCandidates can be enriched with molecular fingerprint.
+    async fn get_de_novo_structure_candidates_page<'project_id, 'aligned_feature_id, 'page, 'size, 'sort, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<models::PagedModelStructureCandidateFormula, Error<GetDeNovoStructureCandidatesPageError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/quant-table
+    ///
+    /// Returns the full quantification table of features.  <p>  The quantification table contains the quantities of the features within all runs they are contained in.  Rows refer to features, columns to runs, both given as ids and names.  <p>  The optional search query allows to quantify an arbitrary subset of the project. It uses the same lucene  syntax as the paged listing endpoints. Omit it to quantify all objects of the project.
+    async fn get_feature_quant_table<'project_id, 'search_query, 'r_type, 'opt_fields>(&self, project_id: &'project_id str, search_query: Option<&'search_query str>, r#type: Option<models::QuantMeasure>, opt_fields: Option<Vec<models::QuantTableOptField>>) -> Result<models::QuantTable, Error<GetFeatureQuantTableError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/features
+    ///
+    /// [DEPRECATED] Get all features the given feature (aligned over runs) was aligned from.  <p>  [DEPRECATED] Use /features/page instead. Loading all features at once does not scale for a project with many  runs, since a feature is aligned from one feature per run it was detected in.
+    async fn get_features<'project_id, 'aligned_feature_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str) -> Result<Vec<models::Feature>, Error<GetFeaturesError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/features/page
+    ///
+    /// Page of features the given feature (aligned over runs) was aligned from, one per run it has been detected in.  <p>  A feature carries what is specific to the run it was detected in: where it sits on that run's retention time  axis, the m/z it was measured at there, and how much of it was measured. Use the run id to relate it to the run  it belongs to; a feature of a project that was imported from preprocessed data belongs to no run and has none.
+    async fn get_features_page<'project_id, 'aligned_feature_id, 'page, 'size, 'sort>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>) -> Result<models::PagedModelFeature, Error<GetFeaturesPageError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/fingerprint
+    ///
+    /// Returns predicted fingerprint (CSI:FingerID) for the given formula result identifier (formulaId)  <p>  This fingerprint is used to perform structure database search and predict compound classes.
+    async fn get_fingerprint_prediction<'project_id, 'aligned_feature_id, 'formula_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str) -> Result<Vec<f64>, Error<GetFingerprintPredictionError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/annotated-msmsdata
+    ///
+    /// Returns MS/MS Spectrum annotated with fragments and losses for provided formulaId.  <p>  Returns MS/MS Spectrum (Merged MS/MS and measured MS/MS) which is annotated with fragments and losses  for the given formula result identifier.  These annotations are only available if a fragmentation tree and the structure candidate are available.
+    async fn get_formula_annotated_ms_ms_data<'project_id, 'aligned_feature_id, 'formula_id, 'ms_data_search_prepared>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, ms_data_search_prepared: Option<bool>) -> Result<models::AnnotatedMsMsData, Error<GetFormulaAnnotatedMsMsDataError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/annotated-spectrum
+    ///
+    /// Returns a fragmentation spectrum (e.g. Merged MS/MS) which is annotated with fragments and losses for the given formula result identifier  <p>  These annotations are only available if a fragmentation tree is available.
+    async fn get_formula_annotated_spectrum<'project_id, 'aligned_feature_id, 'formula_id, 'spectrum_index, 'search_prepared>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, spectrum_index: Option<i32>, search_prepared: Option<bool>) -> Result<models::AnnotatedSpectrum, Error<GetFormulaAnnotatedSpectrumError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}
+    ///
+    /// FormulaResultContainers for the given 'formulaId' with minimal information.  Can be enriched with an optional results overview and formula candidate information.
+    async fn get_formula_candidate<'project_id, 'aligned_feature_id, 'formula_id, 'ms_data_search_prepared, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::FormulaCandidateOptField>>) -> Result<models::FormulaCandidate, Error<GetFormulaCandidateError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas
+    ///
+    /// [DEPRECATED] List of FormulaResultContainers available for this feature with minimal information.  <p>  [DEPRECATED] Use /formulas/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  Can be enriched with an optional results overview.
+    async fn get_formula_candidates<'project_id, 'aligned_feature_id, 'ms_data_search_prepared, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::FormulaCandidateOptField>>) -> Result<Vec<models::FormulaCandidate>, Error<GetFormulaCandidatesError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/page
+    ///
+    /// Page of FormulaResultContainers available for this feature with minimal information.  Can be enriched with an optional results overview.
+    async fn get_formula_candidates_page<'project_id, 'aligned_feature_id, 'page, 'size, 'sort, 'ms_data_search_prepared, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::FormulaCandidateOptField>>) -> Result<models::PagedModelFormulaCandidate, Error<GetFormulaCandidatesPageError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/fragtree
+    ///
+    /// Returns fragmentation tree (SIRIUS) for the given formula result identifier  <p>  This tree is used to rank formula candidates (treeScore).
+    async fn get_frag_tree<'project_id, 'aligned_feature_id, 'formula_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str) -> Result<models::FragmentationTree, Error<GetFragTreeError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/isotope-pattern
+    ///
+    /// Returns Isotope pattern information for given formulaId  <p>  Returns Isotope pattern information (simulated isotope pattern, measured isotope pattern, isotope pattern highlighting)  for the given formula result identifier. This simulated isotope pattern is used to rank formula candidates (treeScore).
+    async fn get_isotope_pattern_annotation<'project_id, 'aligned_feature_id, 'formula_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str) -> Result<models::IsotopePatternAnnotation, Error<GetIsotopePatternAnnotationError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/lipid-annotation
+    ///
+    /// Returns Lipid annotation (ElGordo) for the given formulaId.  <p>  ElGordo lipid annotation runs as part of the SIRIUS formula identification step.
+    async fn get_lipid_annotation<'project_id, 'aligned_feature_id, 'formula_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str) -> Result<models::LipidAnnotation, Error<GetLipidAnnotationError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/ms-data
+    ///
+    /// Mass Spec data (input data) for the given 'alignedFeatureId' .
+    async fn get_ms_data<'project_id, 'aligned_feature_id, 'ms_data_search_prepared>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, ms_data_search_prepared: Option<bool>) -> Result<models::MsData, Error<GetMsDataError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/spectral-library-matches/{matchId}
+    ///
+    /// Spectral library match for the given 'alignedFeatureId'.
+    async fn get_spectral_library_match<'project_id, 'aligned_feature_id, 'match_id, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, match_id: &'match_id str, opt_fields: Option<Vec<models::SpectralLibraryMatchOptField>>) -> Result<models::SpectralLibraryMatch, Error<GetSpectralLibraryMatchError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/spectral-library-matches
+    ///
+    /// [DEPRECATED] List of spectral library matches for the given 'alignedFeatureId'.  <p>  [DEPRECATED] Use /spectral-library-matches/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.
+    async fn get_spectral_library_matches<'project_id, 'aligned_feature_id, 'min_shared_peaks, 'min_similarity, 'inchi_key, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, min_shared_peaks: Option<i32>, min_similarity: Option<f64>, inchi_key: Option<&'inchi_key str>, opt_fields: Option<Vec<models::SpectralLibraryMatchOptField>>) -> Result<Vec<models::SpectralLibraryMatch>, Error<GetSpectralLibraryMatchesError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/spectral-library-matches/page
+    ///
+    /// Page of spectral library matches for the given 'alignedFeatureId'.  If a 'inchiKey' (2D) is provided, returns only matches for the database compound with the given InChI key.
+    async fn get_spectral_library_matches_page<'project_id, 'aligned_feature_id, 'page, 'size, 'sort, 'min_shared_peaks, 'min_similarity, 'inchi_key, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, min_shared_peaks: Option<i32>, min_similarity: Option<f64>, inchi_key: Option<&'inchi_key str>, opt_fields: Option<Vec<models::SpectralLibraryMatchOptField>>) -> Result<models::PagedModelSpectralLibraryMatch, Error<GetSpectralLibraryMatchesPageError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/spectral-library-matches/summary
+    ///
+    /// Summarize matched reference spectra for the given 'alignedFeatureId'.  If a 'inchiKey' (2D) is provided, summarizes only contains matches for the database compound with the given InChI key.
+    async fn get_spectral_library_matches_summary<'project_id, 'aligned_feature_id, 'min_shared_peaks, 'min_similarity, 'inchi_key>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, min_shared_peaks: Option<i32>, min_similarity: Option<f64>, inchi_key: Option<&'inchi_key str>) -> Result<models::SpectralLibraryMatchSummary, Error<GetSpectralLibraryMatchesSummaryError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/db-structures
+    ///
+    /// [DEPRECATED] List of structure database search candidates ranked by CSI:FingerID score for the given 'alignedFeatureId' with minimal information.  <p>  [DEPRECATED] Use /db-structures/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  StructureCandidates can be enriched with molecular fingerprint, structure database links.
+    async fn get_structure_candidates<'project_id, 'aligned_feature_id, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<Vec<models::StructureCandidateFormula>, Error<GetStructureCandidatesError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/db-structures
+    ///
+    /// [DEPRECATED] List of CSI:FingerID structure database search candidates for the given 'formulaId' with minimal information.  <p>  [DEPRECATED] Use /formulas/{formulaId}/db-structures/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  StructureCandidates can be enriched with molecular fingerprint, structure database links.
+    async fn get_structure_candidates_by_formula<'project_id, 'aligned_feature_id, 'formula_id, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<Vec<models::StructureCandidateScored>, Error<GetStructureCandidatesByFormulaError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/db-structures/page
+    ///
+    /// Page of CSI:FingerID structure database search candidates for the given 'formulaId' with minimal information.  StructureCandidates can be enriched with molecular fingerprint, structure database links.
+    async fn get_structure_candidates_by_formula_page<'project_id, 'aligned_feature_id, 'formula_id, 'page, 'size, 'sort, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<models::PagedModelStructureCandidateScored, Error<GetStructureCandidatesByFormulaPageError>>;
+
+    /// GET /api/projects/{projectId}/aligned-features/{alignedFeatureId}/db-structures/page
+    ///
+    /// Page of structure database search candidates ranked by CSI:FingerID score for the given 'alignedFeatureId' with minimal information.  StructureCandidates can be enriched with molecular fingerprint, structure database links.
+    async fn get_structure_candidates_page<'project_id, 'aligned_feature_id, 'page, 'size, 'sort, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<models::PagedModelStructureCandidateFormula, Error<GetStructureCandidatesPageError>>;
+}
+
+pub struct FeaturesApiClient {
+    configuration: Arc<configuration::Configuration>
+}
+
+impl FeaturesApiClient {
+    pub fn new(configuration: Arc<configuration::Configuration>) -> Self {
+        Self { configuration }
+    }
+}
 
 
-/// struct for typed errors of method [`add_aligned_features`]
+
+#[async_trait]
+impl FeaturesApi for FeaturesApiClient {
+    /// Import (aligned) features into the project. Features must not exist in the project, otherwise they will be duplicated.
+    async fn add_aligned_features<'project_id, 'feature_import, 'profile, 'opt_fields>(&self, project_id: &'project_id str, feature_import: Vec<models::FeatureImport>, profile: Option<models::InstrumentProfile>, opt_fields: Option<Vec<models::AlignedFeatureOptField>>) -> Result<Vec<models::AlignedFeature>, Error<AddAlignedFeaturesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::POST, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = profile {
+            local_var_req_builder = local_var_req_builder.query(&[("profile", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+        local_var_req_builder = local_var_req_builder.json(&feature_import);
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::AlignedFeature&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::AlignedFeature&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<AddAlignedFeaturesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Delete feature (aligned over runs) with the given identifier from the specified project-space.
+    async fn delete_aligned_feature<'project_id, 'aligned_feature_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str) -> Result<(), Error<DeleteAlignedFeatureError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::DELETE, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            Ok(())
+        } else {
+            let local_var_entity: Option<DeleteAlignedFeatureError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Delete feature (aligned over runs) with the given identifier from the specified project-space.
+    async fn delete_aligned_features<'project_id, 'request_body>(&self, project_id: &'project_id str, request_body: Vec<String>) -> Result<(), Error<DeleteAlignedFeaturesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/delete", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::PUT, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+        local_var_req_builder = local_var_req_builder.json(&request_body);
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            Ok(())
+        } else {
+            let local_var_entity: Option<DeleteAlignedFeaturesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Delete all features (aligned over runs) that match the given lucene search query from the specified  project-space. The query is resolved server-side against the search index, so callers do not need to  page the matching ids to the client and send them back for deletion.
+    async fn delete_aligned_features_by_query<'project_id, 'search_query>(&self, project_id: &'project_id str, search_query: &'search_query str) -> Result<(), Error<DeleteAlignedFeaturesByQueryError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/delete-by-query", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::PUT, local_var_uri_str.as_str());
+
+        local_var_req_builder = local_var_req_builder.query(&[("searchQuery", &search_query.to_string())]);
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            Ok(())
+        } else {
+            let local_var_entity: Option<DeleteAlignedFeaturesByQueryError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Get feature (aligned over runs) with the given identifier from the specified project-space.
+    async fn get_aligned_feature<'project_id, 'aligned_feature_id, 'ms_data_search_prepared, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::AlignedFeatureOptField>>) -> Result<models::AlignedFeature, Error<GetAlignedFeatureError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = ms_data_search_prepared {
+            local_var_req_builder = local_var_req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::AlignedFeature`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::AlignedFeature`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetAlignedFeatureError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// [DEPRECATED] Get all available features (aligned over runs) in the given project-space.  <p>  [DEPRECATED] Use /aligned-features/page instead. Loading all features at once does not scale for large  projects. This endpoint will be removed in the next major version of this API.
+    async fn get_aligned_features<'project_id, 'ms_data_search_prepared, 'opt_fields>(&self, project_id: &'project_id str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::AlignedFeatureOptField>>) -> Result<Vec<models::AlignedFeature>, Error<GetAlignedFeaturesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = ms_data_search_prepared {
+            local_var_req_builder = local_var_req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::AlignedFeature&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::AlignedFeature&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetAlignedFeaturesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Get features (aligned over runs) in the given project-space.   <h2>Supported filter syntax</h2>   <p>The filter string must contain one or more clauses. A clause is prefixed  by a field name.  </p>   Searchable fields are the indexed properties of the feature (e.g. <code>ionMass</code>, <code>name</code>,  <code>quality</code>, <code>hasMsMs</code>), its annotations addressed via dot notation  (e.g. <code>topAnnotations.structureAnnotation.structureName</code>), and project tags prefixed with the  namespace <code>tags.</code> (e.g. <code>tags.MyTag</code>).  Use the <code>searchable-fields</code> endpoint (getAlignedFeaturesSearchableFields) to list all fields that  can be searched, including their value type, whether they support word based (full text) search, and  whether results can be sorted by them.  Possible value types are <strong>text</strong>, <strong>integer</strong>, <strong>double</strong>,  <strong>boolean</strong>, <strong>date</strong>, or <strong>time</strong>.   <p>The format of the <strong>date</strong> type is <code>yyyy-MM-dd</code> and of the <strong>time</strong> type is <code>HH\\:mm\\:ss</code>.</p>   <p>A clause may be:</p>  <ul>      <li>a <strong>term</strong>: field name followed by a colon and the search term, e.g. <code>tags.MyTagA:sample</code></li>      <li>a <strong>phrase</strong>: field name followed by a colon and the search phrase in doublequotes, e.g. <code>name:&quot;Bicuculline methiodide&quot;</code></li>      <li>a <strong>regular expression</strong>: field name followed by a colon and the regex in slashes, e.g. <code>tags.MyTagA:/[mb]oat/</code></li>      <li>a <strong>comparison</strong>: field name followed by a comparison operator and a value, e.g. <code>ionMass&lt;300</code></li>      <li>a <strong>range</strong>: field name followed by a colon and an open (indiced by <code>[ </code> and <code>] </code>) or (semi-)closed range (indiced by <code>{</code> and <code>}</code>), e.g. <code>ionMass:[300 TO 400]</code></li>      <li>a <strong>boolean</strong>: boolean fields are matched as follows: e.g. <code>hasMsMs:true</code>, <code>tags.MyTagA:false</code></li>      <li>a <strong>value-less</strong>: tags without values (See TagDefinition) are matched as follows: e.g. <code>tags.MyTagA:*</code> or <code>tags.MyTagA:true</code></li>  </ul>   <p>Clauses may be <strong>grouped</strong> with brackets <code>( </code> and <code>) </code> and / or <strong>joined</strong> with <code>AND</code> or <code>OR </code> (or <code>&amp;&amp; </code> and <code>|| </code>)</p>   <h3>Example</h3>   <p>The syntax allows to build complex filter queries such as:</p>   <p><code>ionMass:[300 TO 400] AND quality:GOOD AND topAnnotations.compoundClassAnnotation.npcPathway:&quot;Alkaloids&quot; AND tags.city:&quot;new york&quot; OR tags.MyDateTag:[2023-10-01 TO 2023-12-24] OR tags.time&lt;10\\:00\\:00 </code></p>
+    async fn get_aligned_features_page<'project_id, 'page, 'size, 'sort, 'search_query, 'ms_data_search_prepared, 'opt_fields>(&self, project_id: &'project_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, search_query: Option<&'search_query str>, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::AlignedFeatureOptField>>) -> Result<models::PagedModelAlignedFeature, Error<GetAlignedFeaturesPageError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/page", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = page {
+            local_var_req_builder = local_var_req_builder.query(&[("page", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = size {
+            local_var_req_builder = local_var_req_builder.query(&[("size", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = sort {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref param_value) = search_query {
+            local_var_req_builder = local_var_req_builder.query(&[("searchQuery", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = ms_data_search_prepared {
+            local_var_req_builder = local_var_req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelAlignedFeature`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::PagedModelAlignedFeature`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetAlignedFeaturesPageError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Get all fields that can be used in the searchQuery parameter of feature (aligned over runs) endpoints.  <p>  Use this to build valid lucene queries: the field type determines which clauses are supported  (e.g. range queries like <code>ionMass:[300 TO 400]</code> for numeric fields, word based search for  full-text fields). Includes the dynamic tag fields (<code>tags.&lt;tagName&gt;</code>) of this project.  An empty list means there are no searchable fields.
+    async fn get_aligned_features_searchable_fields<'project_id>(&self, project_id: &'project_id str) -> Result<Vec<models::SearchableField>, Error<GetAlignedFeaturesSearchableFieldsError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/searchable-fields", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SearchableField&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::SearchableField&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetAlignedFeaturesSearchableFieldsError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Return Best matching compound classes for given formulaId.  <p>  Set of the highest scoring compound classes (CANOPUS) on each hierarchy level of the ClassyFire and NPC ontology,
+    async fn get_best_matching_compound_classes<'project_id, 'aligned_feature_id, 'formula_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str) -> Result<models::CompoundClasses, Error<GetBestMatchingCompoundClassesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/best-compound-classes", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), formulaId=crate::apis::urlencode(formula_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CompoundClasses`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::CompoundClasses`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetBestMatchingCompoundClassesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// All predicted compound classes (CANOPUS) from ClassyFire and NPC and their probabilities,
+    async fn get_canopus_prediction<'project_id, 'aligned_feature_id, 'formula_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str) -> Result<models::CanopusPrediction, Error<GetCanopusPredictionError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/canopus-prediction", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), formulaId=crate::apis::urlencode(formula_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CanopusPrediction`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::CanopusPrediction`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetCanopusPredictionError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// [DEPRECATED] List of de novo structure candidates (e.g. generated by MsNovelist) ranked by CSI:FingerID score for the given 'alignedFeatureId' with minimal information.  <p>  [DEPRECATED] Use /denovo-structures/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  StructureCandidates can be enriched with molecular fingerprint.
+    async fn get_de_novo_structure_candidates<'project_id, 'aligned_feature_id, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<Vec<models::StructureCandidateFormula>, Error<GetDeNovoStructureCandidatesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/denovo-structures", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::StructureCandidateFormula&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::StructureCandidateFormula&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetDeNovoStructureCandidatesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// [DEPRECATED] List of de novo structure candidates (e.g. generated by MsNovelist) ranked by CSI:FingerID score for the given 'formulaId' with minimal information.  <p>  [DEPRECATED] Use /formulas/{formulaId}/denovo-structures/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  StructureCandidates can be enriched with molecular fingerprint.
+    async fn get_de_novo_structure_candidates_by_formula<'project_id, 'aligned_feature_id, 'formula_id, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<Vec<models::StructureCandidateScored>, Error<GetDeNovoStructureCandidatesByFormulaError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/denovo-structures", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), formulaId=crate::apis::urlencode(formula_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::StructureCandidateScored&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::StructureCandidateScored&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetDeNovoStructureCandidatesByFormulaError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Page of de novo structure candidates (e.g. generated by MsNovelist) ranked by CSI:FingerID score for the given 'formulaId' with minimal information.  StructureCandidates can be enriched with molecular fingerprint.
+    async fn get_de_novo_structure_candidates_by_formula_page<'project_id, 'aligned_feature_id, 'formula_id, 'page, 'size, 'sort, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<models::PagedModelStructureCandidateScored, Error<GetDeNovoStructureCandidatesByFormulaPageError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/denovo-structures/page", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), formulaId=crate::apis::urlencode(formula_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = page {
+            local_var_req_builder = local_var_req_builder.query(&[("page", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = size {
+            local_var_req_builder = local_var_req_builder.query(&[("size", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = sort {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelStructureCandidateScored`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::PagedModelStructureCandidateScored`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetDeNovoStructureCandidatesByFormulaPageError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Page of de novo structure candidates (e.g. generated by MsNovelist) ranked by CSI:FingerID score for the given 'alignedFeatureId' with minimal information.  StructureCandidates can be enriched with molecular fingerprint.
+    async fn get_de_novo_structure_candidates_page<'project_id, 'aligned_feature_id, 'page, 'size, 'sort, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<models::PagedModelStructureCandidateFormula, Error<GetDeNovoStructureCandidatesPageError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/denovo-structures/page", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = page {
+            local_var_req_builder = local_var_req_builder.query(&[("page", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = size {
+            local_var_req_builder = local_var_req_builder.query(&[("size", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = sort {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelStructureCandidateFormula`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::PagedModelStructureCandidateFormula`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetDeNovoStructureCandidatesPageError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Returns the full quantification table of features.  <p>  The quantification table contains the quantities of the features within all runs they are contained in.  Rows refer to features, columns to runs, both given as ids and names.  <p>  The optional search query allows to quantify an arbitrary subset of the project. It uses the same lucene  syntax as the paged listing endpoints. Omit it to quantify all objects of the project.
+    async fn get_feature_quant_table<'project_id, 'search_query, 'r_type, 'opt_fields>(&self, project_id: &'project_id str, search_query: Option<&'search_query str>, r#type: Option<models::QuantMeasure>, opt_fields: Option<Vec<models::QuantTableOptField>>) -> Result<models::QuantTable, Error<GetFeatureQuantTableError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/quant-table", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = search_query {
+            local_var_req_builder = local_var_req_builder.query(&[("searchQuery", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = r#type {
+            local_var_req_builder = local_var_req_builder.query(&[("type", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::QuantTable`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::QuantTable`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetFeatureQuantTableError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// [DEPRECATED] Get all features the given feature (aligned over runs) was aligned from.  <p>  [DEPRECATED] Use /features/page instead. Loading all features at once does not scale for a project with many  runs, since a feature is aligned from one feature per run it was detected in.
+    async fn get_features<'project_id, 'aligned_feature_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str) -> Result<Vec<models::Feature>, Error<GetFeaturesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/features", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::Feature&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::Feature&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetFeaturesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Page of features the given feature (aligned over runs) was aligned from, one per run it has been detected in.  <p>  A feature carries what is specific to the run it was detected in: where it sits on that run's retention time  axis, the m/z it was measured at there, and how much of it was measured. Use the run id to relate it to the run  it belongs to; a feature of a project that was imported from preprocessed data belongs to no run and has none.
+    async fn get_features_page<'project_id, 'aligned_feature_id, 'page, 'size, 'sort>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>) -> Result<models::PagedModelFeature, Error<GetFeaturesPageError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/features/page", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = page {
+            local_var_req_builder = local_var_req_builder.query(&[("page", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = size {
+            local_var_req_builder = local_var_req_builder.query(&[("size", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = sort {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelFeature`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::PagedModelFeature`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetFeaturesPageError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Returns predicted fingerprint (CSI:FingerID) for the given formula result identifier (formulaId)  <p>  This fingerprint is used to perform structure database search and predict compound classes.
+    async fn get_fingerprint_prediction<'project_id, 'aligned_feature_id, 'formula_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str) -> Result<Vec<f64>, Error<GetFingerprintPredictionError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/fingerprint", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), formulaId=crate::apis::urlencode(formula_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;f64&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;f64&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetFingerprintPredictionError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Returns MS/MS Spectrum annotated with fragments and losses for provided formulaId.  <p>  Returns MS/MS Spectrum (Merged MS/MS and measured MS/MS) which is annotated with fragments and losses  for the given formula result identifier.  These annotations are only available if a fragmentation tree and the structure candidate are available.
+    async fn get_formula_annotated_ms_ms_data<'project_id, 'aligned_feature_id, 'formula_id, 'ms_data_search_prepared>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, ms_data_search_prepared: Option<bool>) -> Result<models::AnnotatedMsMsData, Error<GetFormulaAnnotatedMsMsDataError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/annotated-msmsdata", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), formulaId=crate::apis::urlencode(formula_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = ms_data_search_prepared {
+            local_var_req_builder = local_var_req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::AnnotatedMsMsData`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::AnnotatedMsMsData`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetFormulaAnnotatedMsMsDataError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Returns a fragmentation spectrum (e.g. Merged MS/MS) which is annotated with fragments and losses for the given formula result identifier  <p>  These annotations are only available if a fragmentation tree is available.
+    async fn get_formula_annotated_spectrum<'project_id, 'aligned_feature_id, 'formula_id, 'spectrum_index, 'search_prepared>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, spectrum_index: Option<i32>, search_prepared: Option<bool>) -> Result<models::AnnotatedSpectrum, Error<GetFormulaAnnotatedSpectrumError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/annotated-spectrum", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), formulaId=crate::apis::urlencode(formula_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = spectrum_index {
+            local_var_req_builder = local_var_req_builder.query(&[("spectrumIndex", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = search_prepared {
+            local_var_req_builder = local_var_req_builder.query(&[("searchPrepared", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::AnnotatedSpectrum`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::AnnotatedSpectrum`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetFormulaAnnotatedSpectrumError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// FormulaResultContainers for the given 'formulaId' with minimal information.  Can be enriched with an optional results overview and formula candidate information.
+    async fn get_formula_candidate<'project_id, 'aligned_feature_id, 'formula_id, 'ms_data_search_prepared, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::FormulaCandidateOptField>>) -> Result<models::FormulaCandidate, Error<GetFormulaCandidateError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), formulaId=crate::apis::urlencode(formula_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = ms_data_search_prepared {
+            local_var_req_builder = local_var_req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::FormulaCandidate`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::FormulaCandidate`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetFormulaCandidateError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// [DEPRECATED] List of FormulaResultContainers available for this feature with minimal information.  <p>  [DEPRECATED] Use /formulas/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  Can be enriched with an optional results overview.
+    async fn get_formula_candidates<'project_id, 'aligned_feature_id, 'ms_data_search_prepared, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::FormulaCandidateOptField>>) -> Result<Vec<models::FormulaCandidate>, Error<GetFormulaCandidatesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = ms_data_search_prepared {
+            local_var_req_builder = local_var_req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::FormulaCandidate&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::FormulaCandidate&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetFormulaCandidatesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Page of FormulaResultContainers available for this feature with minimal information.  Can be enriched with an optional results overview.
+    async fn get_formula_candidates_page<'project_id, 'aligned_feature_id, 'page, 'size, 'sort, 'ms_data_search_prepared, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::FormulaCandidateOptField>>) -> Result<models::PagedModelFormulaCandidate, Error<GetFormulaCandidatesPageError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/page", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = page {
+            local_var_req_builder = local_var_req_builder.query(&[("page", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = size {
+            local_var_req_builder = local_var_req_builder.query(&[("size", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = sort {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref param_value) = ms_data_search_prepared {
+            local_var_req_builder = local_var_req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelFormulaCandidate`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::PagedModelFormulaCandidate`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetFormulaCandidatesPageError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Returns fragmentation tree (SIRIUS) for the given formula result identifier  <p>  This tree is used to rank formula candidates (treeScore).
+    async fn get_frag_tree<'project_id, 'aligned_feature_id, 'formula_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str) -> Result<models::FragmentationTree, Error<GetFragTreeError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/fragtree", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), formulaId=crate::apis::urlencode(formula_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::FragmentationTree`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::FragmentationTree`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetFragTreeError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Returns Isotope pattern information for given formulaId  <p>  Returns Isotope pattern information (simulated isotope pattern, measured isotope pattern, isotope pattern highlighting)  for the given formula result identifier. This simulated isotope pattern is used to rank formula candidates (treeScore).
+    async fn get_isotope_pattern_annotation<'project_id, 'aligned_feature_id, 'formula_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str) -> Result<models::IsotopePatternAnnotation, Error<GetIsotopePatternAnnotationError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/isotope-pattern", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), formulaId=crate::apis::urlencode(formula_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::IsotopePatternAnnotation`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::IsotopePatternAnnotation`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetIsotopePatternAnnotationError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Returns Lipid annotation (ElGordo) for the given formulaId.  <p>  ElGordo lipid annotation runs as part of the SIRIUS formula identification step.
+    async fn get_lipid_annotation<'project_id, 'aligned_feature_id, 'formula_id>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str) -> Result<models::LipidAnnotation, Error<GetLipidAnnotationError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/lipid-annotation", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), formulaId=crate::apis::urlencode(formula_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::LipidAnnotation`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::LipidAnnotation`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetLipidAnnotationError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Mass Spec data (input data) for the given 'alignedFeatureId' .
+    async fn get_ms_data<'project_id, 'aligned_feature_id, 'ms_data_search_prepared>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, ms_data_search_prepared: Option<bool>) -> Result<models::MsData, Error<GetMsDataError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/ms-data", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = ms_data_search_prepared {
+            local_var_req_builder = local_var_req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::MsData`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::MsData`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetMsDataError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Spectral library match for the given 'alignedFeatureId'.
+    async fn get_spectral_library_match<'project_id, 'aligned_feature_id, 'match_id, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, match_id: &'match_id str, opt_fields: Option<Vec<models::SpectralLibraryMatchOptField>>) -> Result<models::SpectralLibraryMatch, Error<GetSpectralLibraryMatchError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/spectral-library-matches/{matchId}", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), matchId=crate::apis::urlencode(match_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SpectralLibraryMatch`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::SpectralLibraryMatch`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetSpectralLibraryMatchError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// [DEPRECATED] List of spectral library matches for the given 'alignedFeatureId'.  <p>  [DEPRECATED] Use /spectral-library-matches/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.
+    async fn get_spectral_library_matches<'project_id, 'aligned_feature_id, 'min_shared_peaks, 'min_similarity, 'inchi_key, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, min_shared_peaks: Option<i32>, min_similarity: Option<f64>, inchi_key: Option<&'inchi_key str>, opt_fields: Option<Vec<models::SpectralLibraryMatchOptField>>) -> Result<Vec<models::SpectralLibraryMatch>, Error<GetSpectralLibraryMatchesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/spectral-library-matches", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = min_shared_peaks {
+            local_var_req_builder = local_var_req_builder.query(&[("minSharedPeaks", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = min_similarity {
+            local_var_req_builder = local_var_req_builder.query(&[("minSimilarity", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = inchi_key {
+            local_var_req_builder = local_var_req_builder.query(&[("inchiKey", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SpectralLibraryMatch&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::SpectralLibraryMatch&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetSpectralLibraryMatchesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Page of spectral library matches for the given 'alignedFeatureId'.  If a 'inchiKey' (2D) is provided, returns only matches for the database compound with the given InChI key.
+    async fn get_spectral_library_matches_page<'project_id, 'aligned_feature_id, 'page, 'size, 'sort, 'min_shared_peaks, 'min_similarity, 'inchi_key, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, min_shared_peaks: Option<i32>, min_similarity: Option<f64>, inchi_key: Option<&'inchi_key str>, opt_fields: Option<Vec<models::SpectralLibraryMatchOptField>>) -> Result<models::PagedModelSpectralLibraryMatch, Error<GetSpectralLibraryMatchesPageError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/spectral-library-matches/page", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = page {
+            local_var_req_builder = local_var_req_builder.query(&[("page", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = size {
+            local_var_req_builder = local_var_req_builder.query(&[("size", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = sort {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref param_value) = min_shared_peaks {
+            local_var_req_builder = local_var_req_builder.query(&[("minSharedPeaks", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = min_similarity {
+            local_var_req_builder = local_var_req_builder.query(&[("minSimilarity", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = inchi_key {
+            local_var_req_builder = local_var_req_builder.query(&[("inchiKey", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelSpectralLibraryMatch`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::PagedModelSpectralLibraryMatch`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetSpectralLibraryMatchesPageError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Summarize matched reference spectra for the given 'alignedFeatureId'.  If a 'inchiKey' (2D) is provided, summarizes only contains matches for the database compound with the given InChI key.
+    async fn get_spectral_library_matches_summary<'project_id, 'aligned_feature_id, 'min_shared_peaks, 'min_similarity, 'inchi_key>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, min_shared_peaks: Option<i32>, min_similarity: Option<f64>, inchi_key: Option<&'inchi_key str>) -> Result<models::SpectralLibraryMatchSummary, Error<GetSpectralLibraryMatchesSummaryError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/spectral-library-matches/summary", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = min_shared_peaks {
+            local_var_req_builder = local_var_req_builder.query(&[("minSharedPeaks", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = min_similarity {
+            local_var_req_builder = local_var_req_builder.query(&[("minSimilarity", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = inchi_key {
+            local_var_req_builder = local_var_req_builder.query(&[("inchiKey", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SpectralLibraryMatchSummary`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::SpectralLibraryMatchSummary`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetSpectralLibraryMatchesSummaryError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// [DEPRECATED] List of structure database search candidates ranked by CSI:FingerID score for the given 'alignedFeatureId' with minimal information.  <p>  [DEPRECATED] Use /db-structures/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  StructureCandidates can be enriched with molecular fingerprint, structure database links.
+    async fn get_structure_candidates<'project_id, 'aligned_feature_id, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<Vec<models::StructureCandidateFormula>, Error<GetStructureCandidatesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/db-structures", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::StructureCandidateFormula&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::StructureCandidateFormula&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetStructureCandidatesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// [DEPRECATED] List of CSI:FingerID structure database search candidates for the given 'formulaId' with minimal information.  <p>  [DEPRECATED] Use /formulas/{formulaId}/db-structures/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  StructureCandidates can be enriched with molecular fingerprint, structure database links.
+    async fn get_structure_candidates_by_formula<'project_id, 'aligned_feature_id, 'formula_id, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<Vec<models::StructureCandidateScored>, Error<GetStructureCandidatesByFormulaError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/db-structures", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), formulaId=crate::apis::urlencode(formula_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::StructureCandidateScored&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::StructureCandidateScored&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetStructureCandidatesByFormulaError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Page of CSI:FingerID structure database search candidates for the given 'formulaId' with minimal information.  StructureCandidates can be enriched with molecular fingerprint, structure database links.
+    async fn get_structure_candidates_by_formula_page<'project_id, 'aligned_feature_id, 'formula_id, 'page, 'size, 'sort, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, formula_id: &'formula_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<models::PagedModelStructureCandidateScored, Error<GetStructureCandidatesByFormulaPageError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/db-structures/page", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id), formulaId=crate::apis::urlencode(formula_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = page {
+            local_var_req_builder = local_var_req_builder.query(&[("page", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = size {
+            local_var_req_builder = local_var_req_builder.query(&[("size", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = sort {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelStructureCandidateScored`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::PagedModelStructureCandidateScored`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetStructureCandidatesByFormulaPageError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Page of structure database search candidates ranked by CSI:FingerID score for the given 'alignedFeatureId' with minimal information.  StructureCandidates can be enriched with molecular fingerprint, structure database links.
+    async fn get_structure_candidates_page<'project_id, 'aligned_feature_id, 'page, 'size, 'sort, 'opt_fields>(&self, project_id: &'project_id str, aligned_feature_id: &'aligned_feature_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<models::PagedModelStructureCandidateFormula, Error<GetStructureCandidatesPageError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/db-structures/page", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), alignedFeatureId=crate::apis::urlencode(aligned_feature_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = page {
+            local_var_req_builder = local_var_req_builder.query(&[("page", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = size {
+            local_var_req_builder = local_var_req_builder.query(&[("size", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = sort {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelStructureCandidateFormula`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::PagedModelStructureCandidateFormula`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetStructureCandidatesPageError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+}
+
+/// struct for typed errors of method [`FeaturesApi::add_aligned_features`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum AddAlignedFeaturesError {
@@ -25,7 +1804,7 @@ pub enum AddAlignedFeaturesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`delete_aligned_feature`]
+/// struct for typed errors of method [`FeaturesApi::delete_aligned_feature`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteAlignedFeatureError {
@@ -35,7 +1814,7 @@ pub enum DeleteAlignedFeatureError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`delete_aligned_features`]
+/// struct for typed errors of method [`FeaturesApi::delete_aligned_features`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteAlignedFeaturesError {
@@ -45,7 +1824,7 @@ pub enum DeleteAlignedFeaturesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`delete_aligned_features_by_query`]
+/// struct for typed errors of method [`FeaturesApi::delete_aligned_features_by_query`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteAlignedFeaturesByQueryError {
@@ -55,7 +1834,7 @@ pub enum DeleteAlignedFeaturesByQueryError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_aligned_feature`]
+/// struct for typed errors of method [`FeaturesApi::get_aligned_feature`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetAlignedFeatureError {
@@ -65,7 +1844,7 @@ pub enum GetAlignedFeatureError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_aligned_features`]
+/// struct for typed errors of method [`FeaturesApi::get_aligned_features`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetAlignedFeaturesError {
@@ -75,7 +1854,7 @@ pub enum GetAlignedFeaturesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_aligned_features_page`]
+/// struct for typed errors of method [`FeaturesApi::get_aligned_features_page`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetAlignedFeaturesPageError {
@@ -85,7 +1864,7 @@ pub enum GetAlignedFeaturesPageError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_aligned_features_searchable_fields`]
+/// struct for typed errors of method [`FeaturesApi::get_aligned_features_searchable_fields`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetAlignedFeaturesSearchableFieldsError {
@@ -95,7 +1874,7 @@ pub enum GetAlignedFeaturesSearchableFieldsError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_best_matching_compound_classes`]
+/// struct for typed errors of method [`FeaturesApi::get_best_matching_compound_classes`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetBestMatchingCompoundClassesError {
@@ -105,7 +1884,7 @@ pub enum GetBestMatchingCompoundClassesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_canopus_prediction`]
+/// struct for typed errors of method [`FeaturesApi::get_canopus_prediction`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetCanopusPredictionError {
@@ -115,7 +1894,7 @@ pub enum GetCanopusPredictionError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_de_novo_structure_candidates`]
+/// struct for typed errors of method [`FeaturesApi::get_de_novo_structure_candidates`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetDeNovoStructureCandidatesError {
@@ -125,7 +1904,7 @@ pub enum GetDeNovoStructureCandidatesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_de_novo_structure_candidates_by_formula`]
+/// struct for typed errors of method [`FeaturesApi::get_de_novo_structure_candidates_by_formula`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetDeNovoStructureCandidatesByFormulaError {
@@ -135,7 +1914,7 @@ pub enum GetDeNovoStructureCandidatesByFormulaError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_de_novo_structure_candidates_by_formula_page`]
+/// struct for typed errors of method [`FeaturesApi::get_de_novo_structure_candidates_by_formula_page`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetDeNovoStructureCandidatesByFormulaPageError {
@@ -145,7 +1924,7 @@ pub enum GetDeNovoStructureCandidatesByFormulaPageError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_de_novo_structure_candidates_page`]
+/// struct for typed errors of method [`FeaturesApi::get_de_novo_structure_candidates_page`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetDeNovoStructureCandidatesPageError {
@@ -155,7 +1934,7 @@ pub enum GetDeNovoStructureCandidatesPageError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_feature_quant_table`]
+/// struct for typed errors of method [`FeaturesApi::get_feature_quant_table`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetFeatureQuantTableError {
@@ -165,7 +1944,7 @@ pub enum GetFeatureQuantTableError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_features`]
+/// struct for typed errors of method [`FeaturesApi::get_features`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetFeaturesError {
@@ -175,7 +1954,7 @@ pub enum GetFeaturesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_features_page`]
+/// struct for typed errors of method [`FeaturesApi::get_features_page`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetFeaturesPageError {
@@ -185,7 +1964,7 @@ pub enum GetFeaturesPageError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_fingerprint_prediction`]
+/// struct for typed errors of method [`FeaturesApi::get_fingerprint_prediction`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetFingerprintPredictionError {
@@ -195,7 +1974,7 @@ pub enum GetFingerprintPredictionError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_formula_annotated_ms_ms_data`]
+/// struct for typed errors of method [`FeaturesApi::get_formula_annotated_ms_ms_data`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetFormulaAnnotatedMsMsDataError {
@@ -205,7 +1984,7 @@ pub enum GetFormulaAnnotatedMsMsDataError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_formula_annotated_spectrum`]
+/// struct for typed errors of method [`FeaturesApi::get_formula_annotated_spectrum`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetFormulaAnnotatedSpectrumError {
@@ -215,7 +1994,7 @@ pub enum GetFormulaAnnotatedSpectrumError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_formula_candidate`]
+/// struct for typed errors of method [`FeaturesApi::get_formula_candidate`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetFormulaCandidateError {
@@ -225,7 +2004,7 @@ pub enum GetFormulaCandidateError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_formula_candidates`]
+/// struct for typed errors of method [`FeaturesApi::get_formula_candidates`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetFormulaCandidatesError {
@@ -235,7 +2014,7 @@ pub enum GetFormulaCandidatesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_formula_candidates_page`]
+/// struct for typed errors of method [`FeaturesApi::get_formula_candidates_page`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetFormulaCandidatesPageError {
@@ -245,7 +2024,7 @@ pub enum GetFormulaCandidatesPageError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_frag_tree`]
+/// struct for typed errors of method [`FeaturesApi::get_frag_tree`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetFragTreeError {
@@ -255,7 +2034,7 @@ pub enum GetFragTreeError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_isotope_pattern_annotation`]
+/// struct for typed errors of method [`FeaturesApi::get_isotope_pattern_annotation`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetIsotopePatternAnnotationError {
@@ -265,7 +2044,7 @@ pub enum GetIsotopePatternAnnotationError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_lipid_annotation`]
+/// struct for typed errors of method [`FeaturesApi::get_lipid_annotation`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetLipidAnnotationError {
@@ -275,7 +2054,7 @@ pub enum GetLipidAnnotationError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_ms_data`]
+/// struct for typed errors of method [`FeaturesApi::get_ms_data`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetMsDataError {
@@ -285,7 +2064,7 @@ pub enum GetMsDataError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_spectral_library_match`]
+/// struct for typed errors of method [`FeaturesApi::get_spectral_library_match`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetSpectralLibraryMatchError {
@@ -295,7 +2074,7 @@ pub enum GetSpectralLibraryMatchError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_spectral_library_matches`]
+/// struct for typed errors of method [`FeaturesApi::get_spectral_library_matches`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetSpectralLibraryMatchesError {
@@ -305,7 +2084,7 @@ pub enum GetSpectralLibraryMatchesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_spectral_library_matches_page`]
+/// struct for typed errors of method [`FeaturesApi::get_spectral_library_matches_page`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetSpectralLibraryMatchesPageError {
@@ -315,7 +2094,7 @@ pub enum GetSpectralLibraryMatchesPageError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_spectral_library_matches_summary`]
+/// struct for typed errors of method [`FeaturesApi::get_spectral_library_matches_summary`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetSpectralLibraryMatchesSummaryError {
@@ -325,7 +2104,7 @@ pub enum GetSpectralLibraryMatchesSummaryError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_structure_candidates`]
+/// struct for typed errors of method [`FeaturesApi::get_structure_candidates`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetStructureCandidatesError {
@@ -335,7 +2114,7 @@ pub enum GetStructureCandidatesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_structure_candidates_by_formula`]
+/// struct for typed errors of method [`FeaturesApi::get_structure_candidates_by_formula`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetStructureCandidatesByFormulaError {
@@ -345,7 +2124,7 @@ pub enum GetStructureCandidatesByFormulaError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_structure_candidates_by_formula_page`]
+/// struct for typed errors of method [`FeaturesApi::get_structure_candidates_by_formula_page`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetStructureCandidatesByFormulaPageError {
@@ -355,7 +2134,7 @@ pub enum GetStructureCandidatesByFormulaPageError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_structure_candidates_page`]
+/// struct for typed errors of method [`FeaturesApi::get_structure_candidates_page`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetStructureCandidatesPageError {
@@ -363,1669 +2142,5 @@ pub enum GetStructureCandidatesPageError {
     Status404(models::ProblemDetail),
     Status400(models::ProblemDetail),
     UnknownValue(serde_json::Value),
-}
-
-
-/// Import (aligned) features into the project. Features must not exist in the project, otherwise they will be duplicated.
-pub async fn add_aligned_features(configuration: &configuration::Configuration, project_id: &str, feature_import: Vec<models::FeatureImport>, profile: Option<models::InstrumentProfile>, opt_fields: Option<Vec<models::AlignedFeatureOptField>>) -> Result<Vec<models::AlignedFeature>, Error<AddAlignedFeaturesError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_body_feature_import = feature_import;
-    let p_query_profile = profile;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
-
-    if let Some(ref param_value) = p_query_profile {
-        req_builder = req_builder.query(&[("profile", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-    req_builder = req_builder.json(&p_body_feature_import);
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::AlignedFeature&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::AlignedFeature&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<AddAlignedFeaturesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Delete feature (aligned over runs) with the given identifier from the specified project-space.
-pub async fn delete_aligned_feature(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str) -> Result<(), Error<DeleteAlignedFeatureError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::DELETE, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-
-    if !status.is_client_error() && !status.is_server_error() {
-        Ok(())
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<DeleteAlignedFeatureError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Delete feature (aligned over runs) with the given identifier from the specified project-space.
-pub async fn delete_aligned_features(configuration: &configuration::Configuration, project_id: &str, request_body: Vec<String>) -> Result<(), Error<DeleteAlignedFeaturesError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_body_request_body = request_body;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/delete", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-    req_builder = req_builder.json(&p_body_request_body);
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-
-    if !status.is_client_error() && !status.is_server_error() {
-        Ok(())
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<DeleteAlignedFeaturesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Delete all features (aligned over runs) that match the given lucene search query from the specified  project-space. The query is resolved server-side against the search index, so callers do not need to  page the matching ids to the client and send them back for deletion.
-pub async fn delete_aligned_features_by_query(configuration: &configuration::Configuration, project_id: &str, search_query: &str) -> Result<(), Error<DeleteAlignedFeaturesByQueryError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_query_search_query = search_query;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/delete-by-query", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
-
-    req_builder = req_builder.query(&[("searchQuery", &p_query_search_query.to_string())]);
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-
-    if !status.is_client_error() && !status.is_server_error() {
-        Ok(())
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<DeleteAlignedFeaturesByQueryError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Get feature (aligned over runs) with the given identifier from the specified project-space.
-pub async fn get_aligned_feature(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::AlignedFeatureOptField>>) -> Result<models::AlignedFeature, Error<GetAlignedFeatureError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_query_ms_data_search_prepared = ms_data_search_prepared;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_ms_data_search_prepared {
-        req_builder = req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::AlignedFeature`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::AlignedFeature`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetAlignedFeatureError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// [DEPRECATED] Get all available features (aligned over runs) in the given project-space.  <p>  [DEPRECATED] Use /aligned-features/page instead. Loading all features at once does not scale for large  projects. This endpoint will be removed in the next major version of this API.
-#[deprecated]
-pub async fn get_aligned_features(configuration: &configuration::Configuration, project_id: &str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::AlignedFeatureOptField>>) -> Result<Vec<models::AlignedFeature>, Error<GetAlignedFeaturesError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_query_ms_data_search_prepared = ms_data_search_prepared;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_ms_data_search_prepared {
-        req_builder = req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::AlignedFeature&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::AlignedFeature&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetAlignedFeaturesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Get features (aligned over runs) in the given project-space.   <h2>Supported filter syntax</h2>   <p>The filter string must contain one or more clauses. A clause is prefixed  by a field name.  </p>   Searchable fields are the indexed properties of the feature (e.g. <code>ionMass</code>, <code>name</code>,  <code>quality</code>, <code>hasMsMs</code>), its annotations addressed via dot notation  (e.g. <code>topAnnotations.structureAnnotation.structureName</code>), and project tags prefixed with the  namespace <code>tags.</code> (e.g. <code>tags.MyTag</code>).  Use the <code>searchable-fields</code> endpoint (getAlignedFeaturesSearchableFields) to list all fields that  can be searched, including their value type, whether they support word based (full text) search, and  whether results can be sorted by them.  Possible value types are <strong>text</strong>, <strong>integer</strong>, <strong>double</strong>,  <strong>boolean</strong>, <strong>date</strong>, or <strong>time</strong>.   <p>The format of the <strong>date</strong> type is <code>yyyy-MM-dd</code> and of the <strong>time</strong> type is <code>HH\\:mm\\:ss</code>.</p>   <p>A clause may be:</p>  <ul>      <li>a <strong>term</strong>: field name followed by a colon and the search term, e.g. <code>tags.MyTagA:sample</code></li>      <li>a <strong>phrase</strong>: field name followed by a colon and the search phrase in doublequotes, e.g. <code>name:&quot;Bicuculline methiodide&quot;</code></li>      <li>a <strong>regular expression</strong>: field name followed by a colon and the regex in slashes, e.g. <code>tags.MyTagA:/[mb]oat/</code></li>      <li>a <strong>comparison</strong>: field name followed by a comparison operator and a value, e.g. <code>ionMass&lt;300</code></li>      <li>a <strong>range</strong>: field name followed by a colon and an open (indiced by <code>[ </code> and <code>] </code>) or (semi-)closed range (indiced by <code>{</code> and <code>}</code>), e.g. <code>ionMass:[300 TO 400]</code></li>      <li>a <strong>boolean</strong>: boolean fields are matched as follows: e.g. <code>hasMsMs:true</code>, <code>tags.MyTagA:false</code></li>      <li>a <strong>value-less</strong>: tags without values (See TagDefinition) are matched as follows: e.g. <code>tags.MyTagA:*</code> or <code>tags.MyTagA:true</code></li>  </ul>   <p>Clauses may be <strong>grouped</strong> with brackets <code>( </code> and <code>) </code> and / or <strong>joined</strong> with <code>AND</code> or <code>OR </code> (or <code>&amp;&amp; </code> and <code>|| </code>)</p>   <h3>Example</h3>   <p>The syntax allows to build complex filter queries such as:</p>   <p><code>ionMass:[300 TO 400] AND quality:GOOD AND topAnnotations.compoundClassAnnotation.npcPathway:&quot;Alkaloids&quot; AND tags.city:&quot;new york&quot; OR tags.MyDateTag:[2023-10-01 TO 2023-12-24] OR tags.time&lt;10\\:00\\:00 </code></p>
-pub async fn get_aligned_features_page(configuration: &configuration::Configuration, project_id: &str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, search_query: Option<&str>, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::AlignedFeatureOptField>>) -> Result<models::PagedModelAlignedFeature, Error<GetAlignedFeaturesPageError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_query_page = page;
-    let p_query_size = size;
-    let p_query_sort = sort;
-    let p_query_search_query = search_query;
-    let p_query_ms_data_search_prepared = ms_data_search_prepared;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/page", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_page {
-        req_builder = req_builder.query(&[("page", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_size {
-        req_builder = req_builder.query(&[("size", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_sort {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref param_value) = p_query_search_query {
-        req_builder = req_builder.query(&[("searchQuery", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_ms_data_search_prepared {
-        req_builder = req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelAlignedFeature`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PagedModelAlignedFeature`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetAlignedFeaturesPageError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Get all fields that can be used in the searchQuery parameter of feature (aligned over runs) endpoints.  <p>  Use this to build valid lucene queries: the field type determines which clauses are supported  (e.g. range queries like <code>ionMass:[300 TO 400]</code> for numeric fields, word based search for  full-text fields). Includes the dynamic tag fields (<code>tags.&lt;tagName&gt;</code>) of this project.  An empty list means there are no searchable fields.
-pub async fn get_aligned_features_searchable_fields(configuration: &configuration::Configuration, project_id: &str) -> Result<Vec<models::SearchableField>, Error<GetAlignedFeaturesSearchableFieldsError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/searchable-fields", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SearchableField&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::SearchableField&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetAlignedFeaturesSearchableFieldsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Return Best matching compound classes for given formulaId.  <p>  Set of the highest scoring compound classes (CANOPUS) on each hierarchy level of the ClassyFire and NPC ontology,
-pub async fn get_best_matching_compound_classes(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, formula_id: &str) -> Result<models::CompoundClasses, Error<GetBestMatchingCompoundClassesError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_formula_id = formula_id;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/best-compound-classes", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), formulaId=crate::apis::urlencode(p_path_formula_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CompoundClasses`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CompoundClasses`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetBestMatchingCompoundClassesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// All predicted compound classes (CANOPUS) from ClassyFire and NPC and their probabilities,
-pub async fn get_canopus_prediction(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, formula_id: &str) -> Result<models::CanopusPrediction, Error<GetCanopusPredictionError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_formula_id = formula_id;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/canopus-prediction", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), formulaId=crate::apis::urlencode(p_path_formula_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CanopusPrediction`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CanopusPrediction`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetCanopusPredictionError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// [DEPRECATED] List of de novo structure candidates (e.g. generated by MsNovelist) ranked by CSI:FingerID score for the given 'alignedFeatureId' with minimal information.  <p>  [DEPRECATED] Use /denovo-structures/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  StructureCandidates can be enriched with molecular fingerprint.
-#[deprecated]
-pub async fn get_de_novo_structure_candidates(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<Vec<models::StructureCandidateFormula>, Error<GetDeNovoStructureCandidatesError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/denovo-structures", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::StructureCandidateFormula&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::StructureCandidateFormula&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetDeNovoStructureCandidatesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// [DEPRECATED] List of de novo structure candidates (e.g. generated by MsNovelist) ranked by CSI:FingerID score for the given 'formulaId' with minimal information.  <p>  [DEPRECATED] Use /formulas/{formulaId}/denovo-structures/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  StructureCandidates can be enriched with molecular fingerprint.
-#[deprecated]
-pub async fn get_de_novo_structure_candidates_by_formula(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, formula_id: &str, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<Vec<models::StructureCandidateScored>, Error<GetDeNovoStructureCandidatesByFormulaError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_formula_id = formula_id;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/denovo-structures", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), formulaId=crate::apis::urlencode(p_path_formula_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::StructureCandidateScored&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::StructureCandidateScored&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetDeNovoStructureCandidatesByFormulaError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Page of de novo structure candidates (e.g. generated by MsNovelist) ranked by CSI:FingerID score for the given 'formulaId' with minimal information.  StructureCandidates can be enriched with molecular fingerprint.
-pub async fn get_de_novo_structure_candidates_by_formula_page(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, formula_id: &str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<models::PagedModelStructureCandidateScored, Error<GetDeNovoStructureCandidatesByFormulaPageError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_formula_id = formula_id;
-    let p_query_page = page;
-    let p_query_size = size;
-    let p_query_sort = sort;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/denovo-structures/page", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), formulaId=crate::apis::urlencode(p_path_formula_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_page {
-        req_builder = req_builder.query(&[("page", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_size {
-        req_builder = req_builder.query(&[("size", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_sort {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelStructureCandidateScored`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PagedModelStructureCandidateScored`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetDeNovoStructureCandidatesByFormulaPageError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Page of de novo structure candidates (e.g. generated by MsNovelist) ranked by CSI:FingerID score for the given 'alignedFeatureId' with minimal information.  StructureCandidates can be enriched with molecular fingerprint.
-pub async fn get_de_novo_structure_candidates_page(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<models::PagedModelStructureCandidateFormula, Error<GetDeNovoStructureCandidatesPageError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_query_page = page;
-    let p_query_size = size;
-    let p_query_sort = sort;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/denovo-structures/page", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_page {
-        req_builder = req_builder.query(&[("page", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_size {
-        req_builder = req_builder.query(&[("size", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_sort {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelStructureCandidateFormula`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PagedModelStructureCandidateFormula`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetDeNovoStructureCandidatesPageError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Returns the full quantification table of features.  <p>  The quantification table contains the quantities of the features within all runs they are contained in.  Rows refer to features, columns to runs, both given as ids and names.  <p>  The optional search query allows to quantify an arbitrary subset of the project. It uses the same lucene  syntax as the paged listing endpoints. Omit it to quantify all objects of the project.
-pub async fn get_feature_quant_table(configuration: &configuration::Configuration, project_id: &str, search_query: Option<&str>, r#type: Option<models::QuantMeasure>, opt_fields: Option<Vec<models::QuantTableOptField>>) -> Result<models::QuantTable, Error<GetFeatureQuantTableError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_query_search_query = search_query;
-    let p_query_type = r#type;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/quant-table", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_search_query {
-        req_builder = req_builder.query(&[("searchQuery", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_type {
-        req_builder = req_builder.query(&[("type", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::QuantTable`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::QuantTable`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetFeatureQuantTableError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// [DEPRECATED] Get all features the given feature (aligned over runs) was aligned from.  <p>  [DEPRECATED] Use /features/page instead. Loading all features at once does not scale for a project with many  runs, since a feature is aligned from one feature per run it was detected in.
-#[deprecated]
-pub async fn get_features(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str) -> Result<Vec<models::Feature>, Error<GetFeaturesError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/features", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::Feature&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::Feature&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetFeaturesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Page of features the given feature (aligned over runs) was aligned from, one per run it has been detected in.  <p>  A feature carries what is specific to the run it was detected in: where it sits on that run's retention time  axis, the m/z it was measured at there, and how much of it was measured. Use the run id to relate it to the run  it belongs to; a feature of a project that was imported from preprocessed data belongs to no run and has none.
-pub async fn get_features_page(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>) -> Result<models::PagedModelFeature, Error<GetFeaturesPageError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_query_page = page;
-    let p_query_size = size;
-    let p_query_sort = sort;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/features/page", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_page {
-        req_builder = req_builder.query(&[("page", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_size {
-        req_builder = req_builder.query(&[("size", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_sort {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelFeature`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PagedModelFeature`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetFeaturesPageError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Returns predicted fingerprint (CSI:FingerID) for the given formula result identifier (formulaId)  <p>  This fingerprint is used to perform structure database search and predict compound classes.
-pub async fn get_fingerprint_prediction(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, formula_id: &str) -> Result<Vec<f64>, Error<GetFingerprintPredictionError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_formula_id = formula_id;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/fingerprint", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), formulaId=crate::apis::urlencode(p_path_formula_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;f64&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;f64&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetFingerprintPredictionError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Returns MS/MS Spectrum annotated with fragments and losses for provided formulaId.  <p>  Returns MS/MS Spectrum (Merged MS/MS and measured MS/MS) which is annotated with fragments and losses  for the given formula result identifier.  These annotations are only available if a fragmentation tree and the structure candidate are available.
-pub async fn get_formula_annotated_ms_ms_data(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, formula_id: &str, ms_data_search_prepared: Option<bool>) -> Result<models::AnnotatedMsMsData, Error<GetFormulaAnnotatedMsMsDataError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_formula_id = formula_id;
-    let p_query_ms_data_search_prepared = ms_data_search_prepared;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/annotated-msmsdata", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), formulaId=crate::apis::urlencode(p_path_formula_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_ms_data_search_prepared {
-        req_builder = req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::AnnotatedMsMsData`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::AnnotatedMsMsData`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetFormulaAnnotatedMsMsDataError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Returns a fragmentation spectrum (e.g. Merged MS/MS) which is annotated with fragments and losses for the given formula result identifier  <p>  These annotations are only available if a fragmentation tree is available.
-pub async fn get_formula_annotated_spectrum(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, formula_id: &str, spectrum_index: Option<i32>, search_prepared: Option<bool>) -> Result<models::AnnotatedSpectrum, Error<GetFormulaAnnotatedSpectrumError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_formula_id = formula_id;
-    let p_query_spectrum_index = spectrum_index;
-    let p_query_search_prepared = search_prepared;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/annotated-spectrum", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), formulaId=crate::apis::urlencode(p_path_formula_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_spectrum_index {
-        req_builder = req_builder.query(&[("spectrumIndex", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_search_prepared {
-        req_builder = req_builder.query(&[("searchPrepared", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::AnnotatedSpectrum`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::AnnotatedSpectrum`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetFormulaAnnotatedSpectrumError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// FormulaResultContainers for the given 'formulaId' with minimal information.  Can be enriched with an optional results overview and formula candidate information.
-pub async fn get_formula_candidate(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, formula_id: &str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::FormulaCandidateOptField>>) -> Result<models::FormulaCandidate, Error<GetFormulaCandidateError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_formula_id = formula_id;
-    let p_query_ms_data_search_prepared = ms_data_search_prepared;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), formulaId=crate::apis::urlencode(p_path_formula_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_ms_data_search_prepared {
-        req_builder = req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::FormulaCandidate`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::FormulaCandidate`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetFormulaCandidateError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// [DEPRECATED] List of FormulaResultContainers available for this feature with minimal information.  <p>  [DEPRECATED] Use /formulas/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  Can be enriched with an optional results overview.
-#[deprecated]
-pub async fn get_formula_candidates(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::FormulaCandidateOptField>>) -> Result<Vec<models::FormulaCandidate>, Error<GetFormulaCandidatesError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_query_ms_data_search_prepared = ms_data_search_prepared;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_ms_data_search_prepared {
-        req_builder = req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::FormulaCandidate&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::FormulaCandidate&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetFormulaCandidatesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Page of FormulaResultContainers available for this feature with minimal information.  Can be enriched with an optional results overview.
-pub async fn get_formula_candidates_page(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::FormulaCandidateOptField>>) -> Result<models::PagedModelFormulaCandidate, Error<GetFormulaCandidatesPageError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_query_page = page;
-    let p_query_size = size;
-    let p_query_sort = sort;
-    let p_query_ms_data_search_prepared = ms_data_search_prepared;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/page", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_page {
-        req_builder = req_builder.query(&[("page", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_size {
-        req_builder = req_builder.query(&[("size", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_sort {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref param_value) = p_query_ms_data_search_prepared {
-        req_builder = req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelFormulaCandidate`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PagedModelFormulaCandidate`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetFormulaCandidatesPageError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Returns fragmentation tree (SIRIUS) for the given formula result identifier  <p>  This tree is used to rank formula candidates (treeScore).
-pub async fn get_frag_tree(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, formula_id: &str) -> Result<models::FragmentationTree, Error<GetFragTreeError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_formula_id = formula_id;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/fragtree", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), formulaId=crate::apis::urlencode(p_path_formula_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::FragmentationTree`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::FragmentationTree`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetFragTreeError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Returns Isotope pattern information for given formulaId  <p>  Returns Isotope pattern information (simulated isotope pattern, measured isotope pattern, isotope pattern highlighting)  for the given formula result identifier. This simulated isotope pattern is used to rank formula candidates (treeScore).
-pub async fn get_isotope_pattern_annotation(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, formula_id: &str) -> Result<models::IsotopePatternAnnotation, Error<GetIsotopePatternAnnotationError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_formula_id = formula_id;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/isotope-pattern", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), formulaId=crate::apis::urlencode(p_path_formula_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::IsotopePatternAnnotation`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::IsotopePatternAnnotation`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetIsotopePatternAnnotationError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Returns Lipid annotation (ElGordo) for the given formulaId.  <p>  ElGordo lipid annotation runs as part of the SIRIUS formula identification step.
-pub async fn get_lipid_annotation(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, formula_id: &str) -> Result<models::LipidAnnotation, Error<GetLipidAnnotationError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_formula_id = formula_id;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/lipid-annotation", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), formulaId=crate::apis::urlencode(p_path_formula_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::LipidAnnotation`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::LipidAnnotation`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetLipidAnnotationError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Mass Spec data (input data) for the given 'alignedFeatureId' .
-pub async fn get_ms_data(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, ms_data_search_prepared: Option<bool>) -> Result<models::MsData, Error<GetMsDataError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_query_ms_data_search_prepared = ms_data_search_prepared;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/ms-data", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_ms_data_search_prepared {
-        req_builder = req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::MsData`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::MsData`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetMsDataError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Spectral library match for the given 'alignedFeatureId'.
-pub async fn get_spectral_library_match(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, match_id: &str, opt_fields: Option<Vec<models::SpectralLibraryMatchOptField>>) -> Result<models::SpectralLibraryMatch, Error<GetSpectralLibraryMatchError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_match_id = match_id;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/spectral-library-matches/{matchId}", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), matchId=crate::apis::urlencode(p_path_match_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SpectralLibraryMatch`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::SpectralLibraryMatch`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetSpectralLibraryMatchError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// [DEPRECATED] List of spectral library matches for the given 'alignedFeatureId'.  <p>  [DEPRECATED] Use /spectral-library-matches/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.
-#[deprecated]
-pub async fn get_spectral_library_matches(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, min_shared_peaks: Option<i32>, min_similarity: Option<f64>, inchi_key: Option<&str>, opt_fields: Option<Vec<models::SpectralLibraryMatchOptField>>) -> Result<Vec<models::SpectralLibraryMatch>, Error<GetSpectralLibraryMatchesError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_query_min_shared_peaks = min_shared_peaks;
-    let p_query_min_similarity = min_similarity;
-    let p_query_inchi_key = inchi_key;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/spectral-library-matches", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_min_shared_peaks {
-        req_builder = req_builder.query(&[("minSharedPeaks", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_min_similarity {
-        req_builder = req_builder.query(&[("minSimilarity", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_inchi_key {
-        req_builder = req_builder.query(&[("inchiKey", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SpectralLibraryMatch&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::SpectralLibraryMatch&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetSpectralLibraryMatchesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Page of spectral library matches for the given 'alignedFeatureId'.  If a 'inchiKey' (2D) is provided, returns only matches for the database compound with the given InChI key.
-pub async fn get_spectral_library_matches_page(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, min_shared_peaks: Option<i32>, min_similarity: Option<f64>, inchi_key: Option<&str>, opt_fields: Option<Vec<models::SpectralLibraryMatchOptField>>) -> Result<models::PagedModelSpectralLibraryMatch, Error<GetSpectralLibraryMatchesPageError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_query_page = page;
-    let p_query_size = size;
-    let p_query_sort = sort;
-    let p_query_min_shared_peaks = min_shared_peaks;
-    let p_query_min_similarity = min_similarity;
-    let p_query_inchi_key = inchi_key;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/spectral-library-matches/page", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_page {
-        req_builder = req_builder.query(&[("page", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_size {
-        req_builder = req_builder.query(&[("size", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_sort {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref param_value) = p_query_min_shared_peaks {
-        req_builder = req_builder.query(&[("minSharedPeaks", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_min_similarity {
-        req_builder = req_builder.query(&[("minSimilarity", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_inchi_key {
-        req_builder = req_builder.query(&[("inchiKey", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelSpectralLibraryMatch`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PagedModelSpectralLibraryMatch`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetSpectralLibraryMatchesPageError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Summarize matched reference spectra for the given 'alignedFeatureId'.  If a 'inchiKey' (2D) is provided, summarizes only contains matches for the database compound with the given InChI key.
-pub async fn get_spectral_library_matches_summary(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, min_shared_peaks: Option<i32>, min_similarity: Option<f64>, inchi_key: Option<&str>) -> Result<models::SpectralLibraryMatchSummary, Error<GetSpectralLibraryMatchesSummaryError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_query_min_shared_peaks = min_shared_peaks;
-    let p_query_min_similarity = min_similarity;
-    let p_query_inchi_key = inchi_key;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/spectral-library-matches/summary", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_min_shared_peaks {
-        req_builder = req_builder.query(&[("minSharedPeaks", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_min_similarity {
-        req_builder = req_builder.query(&[("minSimilarity", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_inchi_key {
-        req_builder = req_builder.query(&[("inchiKey", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::SpectralLibraryMatchSummary`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::SpectralLibraryMatchSummary`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetSpectralLibraryMatchesSummaryError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// [DEPRECATED] List of structure database search candidates ranked by CSI:FingerID score for the given 'alignedFeatureId' with minimal information.  <p>  [DEPRECATED] Use /db-structures/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  StructureCandidates can be enriched with molecular fingerprint, structure database links.
-#[deprecated]
-pub async fn get_structure_candidates(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<Vec<models::StructureCandidateFormula>, Error<GetStructureCandidatesError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/db-structures", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::StructureCandidateFormula&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::StructureCandidateFormula&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetStructureCandidatesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// [DEPRECATED] List of CSI:FingerID structure database search candidates for the given 'formulaId' with minimal information.  <p>  [DEPRECATED] Use /formulas/{formulaId}/db-structures/page instead. Loading all entries at once does not scale for large  result sets. This endpoint will be removed in the next major version of this API.  StructureCandidates can be enriched with molecular fingerprint, structure database links.
-#[deprecated]
-pub async fn get_structure_candidates_by_formula(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, formula_id: &str, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<Vec<models::StructureCandidateScored>, Error<GetStructureCandidatesByFormulaError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_formula_id = formula_id;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/db-structures", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), formulaId=crate::apis::urlencode(p_path_formula_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::StructureCandidateScored&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::StructureCandidateScored&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetStructureCandidatesByFormulaError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Page of CSI:FingerID structure database search candidates for the given 'formulaId' with minimal information.  StructureCandidates can be enriched with molecular fingerprint, structure database links.
-pub async fn get_structure_candidates_by_formula_page(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, formula_id: &str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<models::PagedModelStructureCandidateScored, Error<GetStructureCandidatesByFormulaPageError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_path_formula_id = formula_id;
-    let p_query_page = page;
-    let p_query_size = size;
-    let p_query_sort = sort;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/formulas/{formulaId}/db-structures/page", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id), formulaId=crate::apis::urlencode(p_path_formula_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_page {
-        req_builder = req_builder.query(&[("page", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_size {
-        req_builder = req_builder.query(&[("size", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_sort {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelStructureCandidateScored`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PagedModelStructureCandidateScored`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetStructureCandidatesByFormulaPageError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Page of structure database search candidates ranked by CSI:FingerID score for the given 'alignedFeatureId' with minimal information.  StructureCandidates can be enriched with molecular fingerprint, structure database links.
-pub async fn get_structure_candidates_page(configuration: &configuration::Configuration, project_id: &str, aligned_feature_id: &str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::StructureCandidateOptField>>) -> Result<models::PagedModelStructureCandidateFormula, Error<GetStructureCandidatesPageError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_aligned_feature_id = aligned_feature_id;
-    let p_query_page = page;
-    let p_query_size = size;
-    let p_query_sort = sort;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/aligned-features/{alignedFeatureId}/db-structures/page", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), alignedFeatureId=crate::apis::urlencode(p_path_aligned_feature_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_page {
-        req_builder = req_builder.query(&[("page", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_size {
-        req_builder = req_builder.query(&[("size", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_sort {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelStructureCandidateFormula`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PagedModelStructureCandidateFormula`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetStructureCandidatesPageError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
 }
 

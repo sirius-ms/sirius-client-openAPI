@@ -123,3 +123,83 @@ pub mod runs_api;
 pub mod searchable_databases_api;
 
 pub mod configuration;
+
+use std::sync::Arc;
+
+pub trait Api {
+    fn actuator_api(&self) -> &dyn actuator_api::ActuatorApi;
+    fn compounds_api(&self) -> &dyn compounds_api::CompoundsApi;
+    fn features_api(&self) -> &dyn features_api::FeaturesApi;
+    fn gui_api(&self) -> &dyn gui_api::GuiApi;
+    fn info_api(&self) -> &dyn info_api::InfoApi;
+    fn jobs_api(&self) -> &dyn jobs_api::JobsApi;
+    fn login_and_account_api(&self) -> &dyn login_and_account_api::LoginAndAccountApi;
+    fn projects_api(&self) -> &dyn projects_api::ProjectsApi;
+    fn runs_api(&self) -> &dyn runs_api::RunsApi;
+    fn searchable_databases_api(&self) -> &dyn searchable_databases_api::SearchableDatabasesApi;
+}
+
+pub struct ApiClient {
+    actuator_api: Box<dyn actuator_api::ActuatorApi>,
+    compounds_api: Box<dyn compounds_api::CompoundsApi>,
+    features_api: Box<dyn features_api::FeaturesApi>,
+    gui_api: Box<dyn gui_api::GuiApi>,
+    info_api: Box<dyn info_api::InfoApi>,
+    jobs_api: Box<dyn jobs_api::JobsApi>,
+    login_and_account_api: Box<dyn login_and_account_api::LoginAndAccountApi>,
+    projects_api: Box<dyn projects_api::ProjectsApi>,
+    runs_api: Box<dyn runs_api::RunsApi>,
+    searchable_databases_api: Box<dyn searchable_databases_api::SearchableDatabasesApi>,
+}
+
+impl ApiClient {
+    pub fn new(configuration: Arc<configuration::Configuration>) -> Self {
+        Self {
+            actuator_api: Box::new(actuator_api::ActuatorApiClient::new(configuration.clone())),
+            compounds_api: Box::new(compounds_api::CompoundsApiClient::new(configuration.clone())),
+            features_api: Box::new(features_api::FeaturesApiClient::new(configuration.clone())),
+            gui_api: Box::new(gui_api::GuiApiClient::new(configuration.clone())),
+            info_api: Box::new(info_api::InfoApiClient::new(configuration.clone())),
+            jobs_api: Box::new(jobs_api::JobsApiClient::new(configuration.clone())),
+            login_and_account_api: Box::new(login_and_account_api::LoginAndAccountApiClient::new(configuration.clone())),
+            projects_api: Box::new(projects_api::ProjectsApiClient::new(configuration.clone())),
+            runs_api: Box::new(runs_api::RunsApiClient::new(configuration.clone())),
+            searchable_databases_api: Box::new(searchable_databases_api::SearchableDatabasesApiClient::new(configuration.clone())),
+        }
+    }
+}
+
+impl Api for ApiClient {
+    fn actuator_api(&self) -> &dyn actuator_api::ActuatorApi {
+        self.actuator_api.as_ref()
+    }
+    fn compounds_api(&self) -> &dyn compounds_api::CompoundsApi {
+        self.compounds_api.as_ref()
+    }
+    fn features_api(&self) -> &dyn features_api::FeaturesApi {
+        self.features_api.as_ref()
+    }
+    fn gui_api(&self) -> &dyn gui_api::GuiApi {
+        self.gui_api.as_ref()
+    }
+    fn info_api(&self) -> &dyn info_api::InfoApi {
+        self.info_api.as_ref()
+    }
+    fn jobs_api(&self) -> &dyn jobs_api::JobsApi {
+        self.jobs_api.as_ref()
+    }
+    fn login_and_account_api(&self) -> &dyn login_and_account_api::LoginAndAccountApi {
+        self.login_and_account_api.as_ref()
+    }
+    fn projects_api(&self) -> &dyn projects_api::ProjectsApi {
+        self.projects_api.as_ref()
+    }
+    fn runs_api(&self) -> &dyn runs_api::RunsApi {
+        self.runs_api.as_ref()
+    }
+    fn searchable_databases_api(&self) -> &dyn searchable_databases_api::SearchableDatabasesApi {
+        self.searchable_databases_api.as_ref()
+    }
+}
+
+

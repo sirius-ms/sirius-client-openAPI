@@ -9,13 +9,414 @@
  */
 
 
+use async_trait::async_trait;
 use reqwest;
+use std::sync::Arc;
 use serde::{Deserialize, Serialize, de::Error as _};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use super::{Error, configuration};
+use crate::apis::ContentType;
+
+#[async_trait]
+pub trait CompoundsApi: Send + Sync {
+
+    /// POST /api/projects/{projectId}/compounds
+    ///
+    /// Import compounds and their contained features. Compounds and features must not exist in the project.  Otherwise, they will exist twice.
+    async fn add_compounds<'project_id, 'compound_import, 'profile, 'opt_fields, 'opt_fields_features>(&self, project_id: &'project_id str, compound_import: Vec<models::CompoundImport>, profile: Option<models::InstrumentProfile>, opt_fields: Option<Vec<models::CompoundOptField>>, opt_fields_features: Option<Vec<models::AlignedFeatureOptField>>) -> Result<Vec<models::Compound>, Error<AddCompoundsError>>;
+
+    /// DELETE /api/projects/{projectId}/compounds/{compoundId}
+    ///
+    /// Delete compound (group of ion identities) with the given identifier (and the included features) from the  specified project-space.
+    async fn delete_compound<'project_id, 'compound_id>(&self, project_id: &'project_id str, compound_id: &'compound_id str) -> Result<(), Error<DeleteCompoundError>>;
+
+    /// GET /api/projects/{projectId}/compounds/{compoundId}
+    ///
+    /// Get compound (group of ion identities) with the given identifier from the specified project-space.
+    async fn get_compound<'project_id, 'compound_id, 'ms_data_search_prepared, 'opt_fields, 'opt_fields_features>(&self, project_id: &'project_id str, compound_id: &'compound_id str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::CompoundOptField>>, opt_fields_features: Option<Vec<models::AlignedFeatureOptField>>) -> Result<models::Compound, Error<GetCompoundError>>;
+
+    /// GET /api/projects/{projectId}/compounds/quant-table
+    ///
+    /// Returns the full quantification table of compounds.  <p>  The quantification table contains the quantities of the compounds within all runs they are contained in.  Rows refer to compounds, columns to runs, both given as ids and names.  <p>  Compounds are not indexed yet, so the optional search query may only refer to the compound id, e.g.  <code>compoundId:1 OR compoundId:2</code> or <code>NOT compoundId:3</code>. Such a query is answered with the same  semantics the search index would apply. Any query referring to other fields is rejected. Omit the query to  quantify all compounds.
+    async fn get_compound_quant_table<'project_id, 'search_query, 'r_type, 'opt_fields>(&self, project_id: &'project_id str, search_query: Option<&'search_query str>, r#type: Option<models::QuantMeasure>, opt_fields: Option<Vec<models::QuantTableOptField>>) -> Result<models::QuantTable, Error<GetCompoundQuantTableError>>;
+
+    /// GET /api/projects/{projectId}/compounds
+    ///
+    /// [DEPRECATED] List of all available compounds (group of ion identities) in the given project-space.  <p>  [DEPRECATED] Use /compounds/page instead. Loading all compounds at once does not scale for large projects.  This endpoint will be removed in the next major version of this API.
+    async fn get_compounds<'project_id, 'ms_data_search_prepared, 'opt_fields, 'opt_fields_features>(&self, project_id: &'project_id str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::CompoundOptField>>, opt_fields_features: Option<Vec<models::AlignedFeatureOptField>>) -> Result<Vec<models::Compound>, Error<GetCompoundsError>>;
+
+    /// GET /api/projects/{projectId}/compounds/page
+    ///
+    /// Page of available compounds (group of ion identities) in the given project-space.   <h2>Supported filter syntax</h2>   <p>The filter string must contain one or more clauses. A clause is prefixed  by a field name.  </p>  <p>  Use the <code>searchable-fields</code> endpoint (getCompoundsSearchableFields) to list the fields that can be  searched - since compound-level indexing is not implemented yet, it currently returns an empty list  (nothing searchable). The syntax below describes how queries will work once compound search is supported;  tag based fields are prefixed with the namespace <code>tags.</code>.  Possible value types are <strong>text</strong>, <strong>integer</strong>, <strong>double</strong>,  <strong>boolean</strong>, <strong>date</strong>, or <strong>time</strong>.   <p>The format of the <strong>date</strong> type is <code>yyyy-MM-dd</code> and of the <strong>time</strong> type is <code>HH\\:mm\\:ss</code>.</p>   <p>A clause may be:</p>  <ul>      <li>a <strong>term</strong>: field name followed by a colon and the search term, e.g. <code>tags.MyTagA:sample</code></li>      <li>a <strong>phrase</strong>: field name followed by a colon and the search phrase in doublequotes, e.g. <code>tags.MyTagA:&quot;Some Text&quot;</code></li>      <li>a <strong>regular expression</strong>: field name followed by a colon and the regex in slashes, e.g. <code>tags.MyTagA:/[mb]oat/</code></li>      <li>a <strong>comparison</strong>: field name followed by a comparison operator and a value, e.g. <code>tags.MyTagB&lt;3</code></li>      <li>a <strong>range</strong>: field name followed by a colon and an open (indiced by <code>[ </code> and <code>] </code>) or (semi-)closed range (indiced by <code>{</code> and <code>}</code>), e.g. <code>tags.MyTagB:[* TO 3] </code></li>  </ul>   <p>Clauses may be <strong>grouped</strong> with brackets <code>( </code> and <code>) </code> and / or <strong>joined</strong> with <code>AND</code> or <code>OR </code> (or <code>&amp;&amp; </code> and <code>|| </code>)</p>   <h3>Example</h3>   <p>The syntax allows to build complex filter queries such as:</p>   <p><code>tags.city:&quot;new york&quot; AND tags.ATextTag:/[mb]oat/ AND tags.count:[1 TO *] OR tags.realNumberTag&lt;=3.2 OR tags.MyDateTag:2024-01-01 OR tags.MyDateTag:[2023-10-01 TO 2023-12-24] OR tags.MyDateTag&lt;2022-01-01 OR tags.time:12\\:00\\:00 OR tags.time:[12\\:00\\:00 TO 14\\:00\\:00] OR tags.time&lt;10\\:00\\:00 </code></p>  <p>  <strong>Note:</strong> compound-level indexing is not implemented yet, so this endpoint always reads from the  project database. Passing a non-empty <code>searchQuery</code> is therefore not supported and responds with  405 METHOD_NOT_ALLOWED. Omit the parameter to page over all compounds.
+    async fn get_compounds_page<'project_id, 'search_query, 'page, 'size, 'sort, 'ms_data_search_prepared, 'opt_fields, 'opt_fields_features>(&self, project_id: &'project_id str, search_query: Option<&'search_query str>, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::CompoundOptField>>, opt_fields_features: Option<Vec<models::AlignedFeatureOptField>>) -> Result<models::PagedModelCompound, Error<GetCompoundsPageError>>;
+
+    /// GET /api/projects/{projectId}/compounds/searchable-fields
+    ///
+    /// Get all fields that can be used in the searchQuery parameter of compound endpoints.  <p>  An empty list means there are no searchable fields. Since compound-level indexing is not implemented yet,  this currently always returns an empty list; it will list the searchable compound fields once compound  search is supported.
+    async fn get_compounds_searchable_fields<'project_id>(&self, project_id: &'project_id str) -> Result<Vec<models::SearchableField>, Error<GetCompoundsSearchableFieldsError>>;
+}
+
+pub struct CompoundsApiClient {
+    configuration: Arc<configuration::Configuration>
+}
+
+impl CompoundsApiClient {
+    pub fn new(configuration: Arc<configuration::Configuration>) -> Self {
+        Self { configuration }
+    }
+}
 
 
-/// struct for typed errors of method [`add_compounds`]
+
+#[async_trait]
+impl CompoundsApi for CompoundsApiClient {
+    /// Import compounds and their contained features. Compounds and features must not exist in the project.  Otherwise, they will exist twice.
+    async fn add_compounds<'project_id, 'compound_import, 'profile, 'opt_fields, 'opt_fields_features>(&self, project_id: &'project_id str, compound_import: Vec<models::CompoundImport>, profile: Option<models::InstrumentProfile>, opt_fields: Option<Vec<models::CompoundOptField>>, opt_fields_features: Option<Vec<models::AlignedFeatureOptField>>) -> Result<Vec<models::Compound>, Error<AddCompoundsError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/compounds", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::POST, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = profile {
+            local_var_req_builder = local_var_req_builder.query(&[("profile", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref param_value) = opt_fields_features {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFieldsFeatures".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFieldsFeatures", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+        local_var_req_builder = local_var_req_builder.json(&compound_import);
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::Compound&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::Compound&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<AddCompoundsError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Delete compound (group of ion identities) with the given identifier (and the included features) from the  specified project-space.
+    async fn delete_compound<'project_id, 'compound_id>(&self, project_id: &'project_id str, compound_id: &'compound_id str) -> Result<(), Error<DeleteCompoundError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/compounds/{compoundId}", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), compoundId=crate::apis::urlencode(compound_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::DELETE, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            Ok(())
+        } else {
+            let local_var_entity: Option<DeleteCompoundError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Get compound (group of ion identities) with the given identifier from the specified project-space.
+    async fn get_compound<'project_id, 'compound_id, 'ms_data_search_prepared, 'opt_fields, 'opt_fields_features>(&self, project_id: &'project_id str, compound_id: &'compound_id str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::CompoundOptField>>, opt_fields_features: Option<Vec<models::AlignedFeatureOptField>>) -> Result<models::Compound, Error<GetCompoundError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/compounds/{compoundId}", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), compoundId=crate::apis::urlencode(compound_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = ms_data_search_prepared {
+            local_var_req_builder = local_var_req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref param_value) = opt_fields_features {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFieldsFeatures".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFieldsFeatures", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Compound`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::Compound`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetCompoundError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Returns the full quantification table of compounds.  <p>  The quantification table contains the quantities of the compounds within all runs they are contained in.  Rows refer to compounds, columns to runs, both given as ids and names.  <p>  Compounds are not indexed yet, so the optional search query may only refer to the compound id, e.g.  <code>compoundId:1 OR compoundId:2</code> or <code>NOT compoundId:3</code>. Such a query is answered with the same  semantics the search index would apply. Any query referring to other fields is rejected. Omit the query to  quantify all compounds.
+    async fn get_compound_quant_table<'project_id, 'search_query, 'r_type, 'opt_fields>(&self, project_id: &'project_id str, search_query: Option<&'search_query str>, r#type: Option<models::QuantMeasure>, opt_fields: Option<Vec<models::QuantTableOptField>>) -> Result<models::QuantTable, Error<GetCompoundQuantTableError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/compounds/quant-table", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = search_query {
+            local_var_req_builder = local_var_req_builder.query(&[("searchQuery", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = r#type {
+            local_var_req_builder = local_var_req_builder.query(&[("type", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::QuantTable`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::QuantTable`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetCompoundQuantTableError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// [DEPRECATED] List of all available compounds (group of ion identities) in the given project-space.  <p>  [DEPRECATED] Use /compounds/page instead. Loading all compounds at once does not scale for large projects.  This endpoint will be removed in the next major version of this API.
+    async fn get_compounds<'project_id, 'ms_data_search_prepared, 'opt_fields, 'opt_fields_features>(&self, project_id: &'project_id str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::CompoundOptField>>, opt_fields_features: Option<Vec<models::AlignedFeatureOptField>>) -> Result<Vec<models::Compound>, Error<GetCompoundsError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/compounds", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = ms_data_search_prepared {
+            local_var_req_builder = local_var_req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref param_value) = opt_fields_features {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFieldsFeatures".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFieldsFeatures", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::Compound&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::Compound&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetCompoundsError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Page of available compounds (group of ion identities) in the given project-space.   <h2>Supported filter syntax</h2>   <p>The filter string must contain one or more clauses. A clause is prefixed  by a field name.  </p>  <p>  Use the <code>searchable-fields</code> endpoint (getCompoundsSearchableFields) to list the fields that can be  searched - since compound-level indexing is not implemented yet, it currently returns an empty list  (nothing searchable). The syntax below describes how queries will work once compound search is supported;  tag based fields are prefixed with the namespace <code>tags.</code>.  Possible value types are <strong>text</strong>, <strong>integer</strong>, <strong>double</strong>,  <strong>boolean</strong>, <strong>date</strong>, or <strong>time</strong>.   <p>The format of the <strong>date</strong> type is <code>yyyy-MM-dd</code> and of the <strong>time</strong> type is <code>HH\\:mm\\:ss</code>.</p>   <p>A clause may be:</p>  <ul>      <li>a <strong>term</strong>: field name followed by a colon and the search term, e.g. <code>tags.MyTagA:sample</code></li>      <li>a <strong>phrase</strong>: field name followed by a colon and the search phrase in doublequotes, e.g. <code>tags.MyTagA:&quot;Some Text&quot;</code></li>      <li>a <strong>regular expression</strong>: field name followed by a colon and the regex in slashes, e.g. <code>tags.MyTagA:/[mb]oat/</code></li>      <li>a <strong>comparison</strong>: field name followed by a comparison operator and a value, e.g. <code>tags.MyTagB&lt;3</code></li>      <li>a <strong>range</strong>: field name followed by a colon and an open (indiced by <code>[ </code> and <code>] </code>) or (semi-)closed range (indiced by <code>{</code> and <code>}</code>), e.g. <code>tags.MyTagB:[* TO 3] </code></li>  </ul>   <p>Clauses may be <strong>grouped</strong> with brackets <code>( </code> and <code>) </code> and / or <strong>joined</strong> with <code>AND</code> or <code>OR </code> (or <code>&amp;&amp; </code> and <code>|| </code>)</p>   <h3>Example</h3>   <p>The syntax allows to build complex filter queries such as:</p>   <p><code>tags.city:&quot;new york&quot; AND tags.ATextTag:/[mb]oat/ AND tags.count:[1 TO *] OR tags.realNumberTag&lt;=3.2 OR tags.MyDateTag:2024-01-01 OR tags.MyDateTag:[2023-10-01 TO 2023-12-24] OR tags.MyDateTag&lt;2022-01-01 OR tags.time:12\\:00\\:00 OR tags.time:[12\\:00\\:00 TO 14\\:00\\:00] OR tags.time&lt;10\\:00\\:00 </code></p>  <p>  <strong>Note:</strong> compound-level indexing is not implemented yet, so this endpoint always reads from the  project database. Passing a non-empty <code>searchQuery</code> is therefore not supported and responds with  405 METHOD_NOT_ALLOWED. Omit the parameter to page over all compounds.
+    async fn get_compounds_page<'project_id, 'search_query, 'page, 'size, 'sort, 'ms_data_search_prepared, 'opt_fields, 'opt_fields_features>(&self, project_id: &'project_id str, search_query: Option<&'search_query str>, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::CompoundOptField>>, opt_fields_features: Option<Vec<models::AlignedFeatureOptField>>) -> Result<models::PagedModelCompound, Error<GetCompoundsPageError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/compounds/page", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = search_query {
+            local_var_req_builder = local_var_req_builder.query(&[("searchQuery", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = page {
+            local_var_req_builder = local_var_req_builder.query(&[("page", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = size {
+            local_var_req_builder = local_var_req_builder.query(&[("size", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = sort {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref param_value) = ms_data_search_prepared {
+            local_var_req_builder = local_var_req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref param_value) = opt_fields_features {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFieldsFeatures".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFieldsFeatures", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelCompound`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::PagedModelCompound`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetCompoundsPageError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Get all fields that can be used in the searchQuery parameter of compound endpoints.  <p>  An empty list means there are no searchable fields. Since compound-level indexing is not implemented yet,  this currently always returns an empty list; it will list the searchable compound fields once compound  search is supported.
+    async fn get_compounds_searchable_fields<'project_id>(&self, project_id: &'project_id str) -> Result<Vec<models::SearchableField>, Error<GetCompoundsSearchableFieldsError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/compounds/searchable-fields", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SearchableField&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::SearchableField&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetCompoundsSearchableFieldsError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+}
+
+/// struct for typed errors of method [`CompoundsApi::add_compounds`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum AddCompoundsError {
@@ -25,7 +426,7 @@ pub enum AddCompoundsError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`delete_compound`]
+/// struct for typed errors of method [`CompoundsApi::delete_compound`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteCompoundError {
@@ -35,7 +436,7 @@ pub enum DeleteCompoundError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_compound`]
+/// struct for typed errors of method [`CompoundsApi::get_compound`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetCompoundError {
@@ -45,7 +446,7 @@ pub enum GetCompoundError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_compound_quant_table`]
+/// struct for typed errors of method [`CompoundsApi::get_compound_quant_table`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetCompoundQuantTableError {
@@ -55,7 +456,7 @@ pub enum GetCompoundQuantTableError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_compounds`]
+/// struct for typed errors of method [`CompoundsApi::get_compounds`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetCompoundsError {
@@ -65,7 +466,7 @@ pub enum GetCompoundsError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_compounds_page`]
+/// struct for typed errors of method [`CompoundsApi::get_compounds_page`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetCompoundsPageError {
@@ -75,7 +476,7 @@ pub enum GetCompoundsPageError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_compounds_searchable_fields`]
+/// struct for typed errors of method [`CompoundsApi::get_compounds_searchable_fields`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetCompoundsSearchableFieldsError {
@@ -83,365 +484,5 @@ pub enum GetCompoundsSearchableFieldsError {
     Status404(models::ProblemDetail),
     Status400(models::ProblemDetail),
     UnknownValue(serde_json::Value),
-}
-
-
-/// Import compounds and their contained features. Compounds and features must not exist in the project.  Otherwise, they will exist twice.
-pub async fn add_compounds(configuration: &configuration::Configuration, project_id: &str, compound_import: Vec<models::CompoundImport>, profile: Option<models::InstrumentProfile>, opt_fields: Option<Vec<models::CompoundOptField>>, opt_fields_features: Option<Vec<models::AlignedFeatureOptField>>) -> Result<Vec<models::Compound>, Error<AddCompoundsError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_body_compound_import = compound_import;
-    let p_query_profile = profile;
-    let p_query_opt_fields = opt_fields;
-    let p_query_opt_fields_features = opt_fields_features;
-
-    let uri_str = format!("{}/api/projects/{projectId}/compounds", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
-
-    if let Some(ref param_value) = p_query_profile {
-        req_builder = req_builder.query(&[("profile", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref param_value) = p_query_opt_fields_features {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFieldsFeatures".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFieldsFeatures", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-    req_builder = req_builder.json(&p_body_compound_import);
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::Compound&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::Compound&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<AddCompoundsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Delete compound (group of ion identities) with the given identifier (and the included features) from the  specified project-space.
-pub async fn delete_compound(configuration: &configuration::Configuration, project_id: &str, compound_id: &str) -> Result<(), Error<DeleteCompoundError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_compound_id = compound_id;
-
-    let uri_str = format!("{}/api/projects/{projectId}/compounds/{compoundId}", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), compoundId=crate::apis::urlencode(p_path_compound_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::DELETE, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-
-    if !status.is_client_error() && !status.is_server_error() {
-        Ok(())
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<DeleteCompoundError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Get compound (group of ion identities) with the given identifier from the specified project-space.
-pub async fn get_compound(configuration: &configuration::Configuration, project_id: &str, compound_id: &str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::CompoundOptField>>, opt_fields_features: Option<Vec<models::AlignedFeatureOptField>>) -> Result<models::Compound, Error<GetCompoundError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_compound_id = compound_id;
-    let p_query_ms_data_search_prepared = ms_data_search_prepared;
-    let p_query_opt_fields = opt_fields;
-    let p_query_opt_fields_features = opt_fields_features;
-
-    let uri_str = format!("{}/api/projects/{projectId}/compounds/{compoundId}", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), compoundId=crate::apis::urlencode(p_path_compound_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_ms_data_search_prepared {
-        req_builder = req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref param_value) = p_query_opt_fields_features {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFieldsFeatures".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFieldsFeatures", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Compound`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::Compound`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetCompoundError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Returns the full quantification table of compounds.  <p>  The quantification table contains the quantities of the compounds within all runs they are contained in.  Rows refer to compounds, columns to runs, both given as ids and names.  <p>  Compounds are not indexed yet, so the optional search query may only refer to the compound id, e.g.  <code>compoundId:1 OR compoundId:2</code> or <code>NOT compoundId:3</code>. Such a query is answered with the same  semantics the search index would apply. Any query referring to other fields is rejected. Omit the query to  quantify all compounds.
-pub async fn get_compound_quant_table(configuration: &configuration::Configuration, project_id: &str, search_query: Option<&str>, r#type: Option<models::QuantMeasure>, opt_fields: Option<Vec<models::QuantTableOptField>>) -> Result<models::QuantTable, Error<GetCompoundQuantTableError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_query_search_query = search_query;
-    let p_query_type = r#type;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/compounds/quant-table", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_search_query {
-        req_builder = req_builder.query(&[("searchQuery", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_type {
-        req_builder = req_builder.query(&[("type", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::QuantTable`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::QuantTable`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetCompoundQuantTableError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// [DEPRECATED] List of all available compounds (group of ion identities) in the given project-space.  <p>  [DEPRECATED] Use /compounds/page instead. Loading all compounds at once does not scale for large projects.  This endpoint will be removed in the next major version of this API.
-#[deprecated]
-pub async fn get_compounds(configuration: &configuration::Configuration, project_id: &str, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::CompoundOptField>>, opt_fields_features: Option<Vec<models::AlignedFeatureOptField>>) -> Result<Vec<models::Compound>, Error<GetCompoundsError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_query_ms_data_search_prepared = ms_data_search_prepared;
-    let p_query_opt_fields = opt_fields;
-    let p_query_opt_fields_features = opt_fields_features;
-
-    let uri_str = format!("{}/api/projects/{projectId}/compounds", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_ms_data_search_prepared {
-        req_builder = req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref param_value) = p_query_opt_fields_features {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFieldsFeatures".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFieldsFeatures", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::Compound&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::Compound&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetCompoundsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Page of available compounds (group of ion identities) in the given project-space.   <h2>Supported filter syntax</h2>   <p>The filter string must contain one or more clauses. A clause is prefixed  by a field name.  </p>  <p>  Use the <code>searchable-fields</code> endpoint (getCompoundsSearchableFields) to list the fields that can be  searched - since compound-level indexing is not implemented yet, it currently returns an empty list  (nothing searchable). The syntax below describes how queries will work once compound search is supported;  tag based fields are prefixed with the namespace <code>tags.</code>.  Possible value types are <strong>text</strong>, <strong>integer</strong>, <strong>double</strong>,  <strong>boolean</strong>, <strong>date</strong>, or <strong>time</strong>.   <p>The format of the <strong>date</strong> type is <code>yyyy-MM-dd</code> and of the <strong>time</strong> type is <code>HH\\:mm\\:ss</code>.</p>   <p>A clause may be:</p>  <ul>      <li>a <strong>term</strong>: field name followed by a colon and the search term, e.g. <code>tags.MyTagA:sample</code></li>      <li>a <strong>phrase</strong>: field name followed by a colon and the search phrase in doublequotes, e.g. <code>tags.MyTagA:&quot;Some Text&quot;</code></li>      <li>a <strong>regular expression</strong>: field name followed by a colon and the regex in slashes, e.g. <code>tags.MyTagA:/[mb]oat/</code></li>      <li>a <strong>comparison</strong>: field name followed by a comparison operator and a value, e.g. <code>tags.MyTagB&lt;3</code></li>      <li>a <strong>range</strong>: field name followed by a colon and an open (indiced by <code>[ </code> and <code>] </code>) or (semi-)closed range (indiced by <code>{</code> and <code>}</code>), e.g. <code>tags.MyTagB:[* TO 3] </code></li>  </ul>   <p>Clauses may be <strong>grouped</strong> with brackets <code>( </code> and <code>) </code> and / or <strong>joined</strong> with <code>AND</code> or <code>OR </code> (or <code>&amp;&amp; </code> and <code>|| </code>)</p>   <h3>Example</h3>   <p>The syntax allows to build complex filter queries such as:</p>   <p><code>tags.city:&quot;new york&quot; AND tags.ATextTag:/[mb]oat/ AND tags.count:[1 TO *] OR tags.realNumberTag&lt;=3.2 OR tags.MyDateTag:2024-01-01 OR tags.MyDateTag:[2023-10-01 TO 2023-12-24] OR tags.MyDateTag&lt;2022-01-01 OR tags.time:12\\:00\\:00 OR tags.time:[12\\:00\\:00 TO 14\\:00\\:00] OR tags.time&lt;10\\:00\\:00 </code></p>  <p>  <strong>Note:</strong> compound-level indexing is not implemented yet, so this endpoint always reads from the  project database. Passing a non-empty <code>searchQuery</code> is therefore not supported and responds with  405 METHOD_NOT_ALLOWED. Omit the parameter to page over all compounds.
-pub async fn get_compounds_page(configuration: &configuration::Configuration, project_id: &str, search_query: Option<&str>, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, ms_data_search_prepared: Option<bool>, opt_fields: Option<Vec<models::CompoundOptField>>, opt_fields_features: Option<Vec<models::AlignedFeatureOptField>>) -> Result<models::PagedModelCompound, Error<GetCompoundsPageError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_query_search_query = search_query;
-    let p_query_page = page;
-    let p_query_size = size;
-    let p_query_sort = sort;
-    let p_query_ms_data_search_prepared = ms_data_search_prepared;
-    let p_query_opt_fields = opt_fields;
-    let p_query_opt_fields_features = opt_fields_features;
-
-    let uri_str = format!("{}/api/projects/{projectId}/compounds/page", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_search_query {
-        req_builder = req_builder.query(&[("searchQuery", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_page {
-        req_builder = req_builder.query(&[("page", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_size {
-        req_builder = req_builder.query(&[("size", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_sort {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref param_value) = p_query_ms_data_search_prepared {
-        req_builder = req_builder.query(&[("msDataSearchPrepared", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref param_value) = p_query_opt_fields_features {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFieldsFeatures".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFieldsFeatures", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelCompound`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PagedModelCompound`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetCompoundsPageError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Get all fields that can be used in the searchQuery parameter of compound endpoints.  <p>  An empty list means there are no searchable fields. Since compound-level indexing is not implemented yet,  this currently always returns an empty list; it will list the searchable compound fields once compound  search is supported.
-pub async fn get_compounds_searchable_fields(configuration: &configuration::Configuration, project_id: &str) -> Result<Vec<models::SearchableField>, Error<GetCompoundsSearchableFieldsError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-
-    let uri_str = format!("{}/api/projects/{projectId}/compounds/searchable-fields", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::SearchableField&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::SearchableField&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetCompoundsSearchableFieldsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
 }
 

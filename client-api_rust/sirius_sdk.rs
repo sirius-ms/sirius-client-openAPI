@@ -1,17 +1,20 @@
 // THIS FILE IS NOT AUTO GENERATED AND MIGHT NEED TO BE CHANGED WHEN API ENDPOINTS CHANGE
 //! Lifecycle management of a local SIRIUS REST service: start, attach, restart and shut down.
 //!
-//! Every successful call returns the [`Configuration`] that all generated endpoint functions take,
-//! e.g. `sirius_client::apis::projects_api::get_projects(&config, None)`.
+//! Every successful call returns a [`SiriusApi`] giving access to all endpoints,
+//! e.g. `api.projects_api().get_projects().await` with `sirius_client::Api` in scope.
 
 use core::fmt;
 use core::time::Duration;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
 
-use crate::apis::actuator_api;
+use crate::apis::actuator_api::ActuatorApi;
 use crate::apis::configuration::Configuration;
+use crate::apis::Api;
+use crate::sirius_api::SiriusApi;
 
 /// Attempts (one per second) to find the port file written by a starting SIRIUS.
 const PORT_FILE_ATTEMPTS: u32 = 60;
@@ -112,7 +115,7 @@ pub struct SiriusSdk {
     run_command: Option<Vec<OsString>>,
     /// Port passed to the last `start`, reused by `restart`.
     start_port: Option<u16>,
-    configuration: Option<Configuration>,
+    configuration: Option<Arc<Configuration>>,
 }
 
 impl SiriusSdk {
@@ -129,7 +132,7 @@ impl SiriusSdk {
     }
 
     pub fn configuration(&self) -> Option<&Configuration> {
-        self.configuration.as_ref()
+        self.configuration.as_deref()
     }
 
     /// Forgets all state. Does not stop a running process.
@@ -144,35 +147,36 @@ impl SiriusSdk {
     }
 
     /// Connects to a (remote or local) running SIRIUS, e.g. `http://localhost:8080`.
-    pub fn connect(&mut self, url: &str) -> Configuration {
-        let configuration = Configuration {
+    pub fn connect(&mut self, url: &str) -> SiriusApi {
+        let configuration = Arc::new(Configuration {
             base_path: url.trim_end_matches('/').to_owned(),
             ..Configuration::default()
-        };
+        });
         self.configuration = Some(configuration.clone());
-        configuration
+        SiriusApi::new(configuration)
     }
 
     /// Attaches to a running local SIRIUS if available, otherwise starts a new one.
-    pub async fn attach_or_start(&mut self, headless: Option<bool>) -> Result<Configuration> {
+    pub async fn attach_or_start(&mut self, headless: Option<bool>) -> Result<SiriusApi> {
         match self.attach(None, None).await? {
-            Some(configuration) => Ok(configuration),
+            Some(api) => Ok(api),
             None => self.start(StartOptions { headless, ..StartOptions::default() }).await,
         }
     }
 
     /// Attaches to a running local SIRIUS, by `port` or by the port file of `major_version` (e.g. `"6"`),
     /// else the newest port file. `Ok(None)` means no reachable SIRIUS was found.
-    pub async fn attach(&mut self, major_version: Option<&str>, port: Option<u16>) -> Result<Option<Configuration>> {
+    pub async fn attach(&mut self, major_version: Option<&str>, port: Option<u16>) -> Result<Option<SiriusApi>> {
         if let Some(configuration) = &self.configuration {
-            if is_up(configuration).await {
-                return Ok(Some(configuration.clone()));
+            let api = SiriusApi::new(configuration.clone());
+            if is_up(&api).await {
+                return Ok(Some(api));
             }
         }
         if let Some(known_port) = self.port {
-            let configuration = self.connect(&localhost(known_port));
-            if is_up(&configuration).await {
-                return Ok(Some(configuration));
+            let api = self.connect(&localhost(known_port));
+            if is_up(&api).await {
+                return Ok(Some(api));
             }
         }
         // Not reachable: stop a lingering process we own before looking for another instance.
@@ -191,9 +195,9 @@ impl SiriusSdk {
                 }
             }
         }
-        let configuration = self.connect(&localhost(self.port.expect("port set above")));
-        if is_up(&configuration).await {
-            return Ok(Some(configuration));
+        let api = self.connect(&localhost(self.port.expect("port set above")));
+        if is_up(&api).await {
+            return Ok(Some(api));
         }
 
         // Port files exist but belong to no live API: remove them so a new start is not confused.
@@ -208,7 +212,7 @@ impl SiriusSdk {
     }
 
     /// Starts the SIRIUS REST service and waits until its API reports `UP`.
-    pub async fn start(&mut self, options: StartOptions) -> Result<Configuration> {
+    pub async fn start(&mut self, options: StartOptions) -> Result<SiriusApi> {
         if let Some(child) = &self.process {
             if !options.force_start {
                 return Err(SdkError::AlreadyStarted(child.id()));
@@ -249,7 +253,7 @@ impl SiriusSdk {
     }
 
     /// Shuts down and starts SIRIUS again with the command of the last `start`.
-    pub async fn restart(&mut self) -> Result<Configuration> {
+    pub async fn restart(&mut self) -> Result<SiriusApi> {
         let command = match (&self.run_command, &self.process, &self.configuration) {
             (Some(command), Some(_), Some(_)) => command.clone(),
             _ => return Err(SdkError::NotStarted),
@@ -260,20 +264,20 @@ impl SiriusSdk {
     }
 
     /// Returns the connection to the SIRIUS started by this SDK if its process is still alive.
-    pub fn reconnect(&mut self) -> Result<Configuration> {
+    pub fn reconnect(&mut self) -> Result<SiriusApi> {
         let (Some(configuration), Some(child)) = (&self.configuration, self.process.as_mut()) else {
             return Err(SdkError::NotStarted);
         };
         if child.try_wait()?.is_some() {
             return Err(SdkError::NotStarted);
         }
-        Ok(configuration.clone())
+        Ok(SiriusApi::new(configuration.clone()))
     }
 
     /// Shuts SIRIUS down via the API, falling back to SIGTERM and then SIGKILL.
     pub async fn shutdown(&mut self) -> Result<()> {
         if let Some(configuration) = &self.configuration {
-            match actuator_api::shutdown(configuration).await {
+            match SiriusApi::new(configuration.clone()).actuator_api().shutdown().await {
                 Ok(()) => {
                     if let Some(child) = self.process.as_mut() {
                         wait_for_exit(child).await?;
@@ -325,7 +329,7 @@ impl SiriusSdk {
     }
 
     /// Resolves the port of the freshly spawned process and waits for its API to report `UP`.
-    async fn await_startup(&mut self) -> Result<Configuration> {
+    async fn await_startup(&mut self) -> Result<SiriusApi> {
         match self.start_port {
             Some(port) => self.port = Some(port),
             None => {
@@ -334,7 +338,7 @@ impl SiriusSdk {
                 }
             }
         }
-        let configuration = self.connect(&localhost(self.port.expect("port set above")));
+        let api = self.connect(&localhost(self.port.expect("port set above")));
         for _ in 0..STARTUP_ATTEMPTS {
             tokio::time::sleep(Duration::from_secs(1)).await;
             let child = self.process.as_mut().expect("process spawned before startup");
@@ -342,8 +346,8 @@ impl SiriusSdk {
                 self.reset();
                 return Err(SdkError::ExitedDuringStartup(status.code()));
             }
-            if is_up(&configuration).await {
-                return Ok(configuration);
+            if is_up(&api).await {
+                return Ok(api);
             }
         }
         Err(SdkError::StartupTimeout)
@@ -374,9 +378,9 @@ fn localhost(port: u16) -> String {
     format!("http://localhost:{port}")
 }
 
-async fn is_up(configuration: &Configuration) -> bool {
+async fn is_up(api: &SiriusApi) -> bool {
     matches!(
-        actuator_api::health(configuration).await,
+        api.actuator_api().health().await,
         Ok(health) if health.get("status").and_then(|s| s.as_str()) == Some("UP")
     )
 }

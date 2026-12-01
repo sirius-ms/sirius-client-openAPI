@@ -9,13 +9,732 @@
  */
 
 
+use async_trait::async_trait;
 use reqwest;
+use std::sync::Arc;
 use serde::{Deserialize, Serialize, de::Error as _};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use super::{Error, configuration};
+use crate::apis::ContentType;
+
+#[async_trait]
+pub trait JobsApi: Send + Sync {
+
+    /// DELETE /api/projects/{projectId}/jobs/{jobId}
+    ///
+    /// Delete job. Specify how to behave for running jobs.
+    async fn delete_job<'project_id, 'job_id, 'cancel_if_running, 'await_deletion>(&self, project_id: &'project_id str, job_id: &'job_id str, cancel_if_running: Option<bool>, await_deletion: Option<bool>) -> Result<(), Error<DeleteJobError>>;
+
+    /// DELETE /api/job-configs/{name}
+    ///
+    /// Delete job configuration with given name.
+    async fn delete_job_config<'name>(&self, name: &'name str) -> Result<(), Error<DeleteJobConfigError>>;
+
+    /// DELETE /api/projects/{projectId}/jobs
+    ///
+    /// Delete ALL jobs. Specify how to behave for running jobs.
+    async fn delete_jobs<'project_id, 'cancel_if_running, 'await_deletion>(&self, project_id: &'project_id str, cancel_if_running: Option<bool>, await_deletion: Option<bool>) -> Result<(), Error<DeleteJobsError>>;
+
+    /// POST /api/job-configs/get-command
+    ///
+    /// Get a CLI command for the given job configuration.
+    async fn get_command<'job_submission>(&self, job_submission: models::JobSubmission) -> Result<Vec<String>, Error<GetCommandError>>;
+
+    /// GET /api/default-job-config
+    ///
+    /// Request default job configuration
+    async fn get_default_job_config<'include_config_map, 'move_parameters_to_config_map, 'include_custom_dbs_for_structure_search>(&self, include_config_map: Option<bool>, move_parameters_to_config_map: Option<bool>, include_custom_dbs_for_structure_search: Option<bool>) -> Result<models::JobSubmission, Error<GetDefaultJobConfigError>>;
+
+    /// GET /api/projects/{projectId}/jobs/{jobId}
+    ///
+    /// Get job information and its current state and progress (if available).
+    async fn get_job<'project_id, 'job_id, 'opt_fields>(&self, project_id: &'project_id str, job_id: &'job_id str, opt_fields: Option<Vec<models::JobOptField>>) -> Result<models::Job, Error<GetJobError>>;
+
+    /// GET /api/job-configs/{name}
+    ///
+    /// Request job configuration with given name.
+    async fn get_job_config<'name, 'move_parameters_to_config_map>(&self, name: &'name str, move_parameters_to_config_map: Option<bool>) -> Result<models::StoredJobSubmission, Error<GetJobConfigError>>;
+
+    /// GET /api/job-config-names
+    ///
+    /// [DEPRECATED] Get all (non-default) job configuration names  <p>  [DEPRECATED] Use /job-configs to get all configs with names. This endpoint is based on local file paths and will likely be removed in future versions of this API.
+    async fn get_job_config_names<>(&self, ) -> Result<Vec<String>, Error<GetJobConfigNamesError>>;
+
+    /// GET /api/job-configs
+    ///
+    /// Request all available job configurations
+    async fn get_job_configs<>(&self, ) -> Result<Vec<models::StoredJobSubmission>, Error<GetJobConfigsError>>;
+
+    /// GET /api/projects/{projectId}/jobs
+    ///
+    /// [DEPRECATED] Get list of all available jobs with information such as current state and progress (if available).  <p>  [DEPRECATED] Use /jobs/page instead. Loading all jobs at once does not scale for long running projects.  This endpoint will be removed in the next major version of this API.
+    async fn get_jobs<'project_id, 'opt_fields>(&self, project_id: &'project_id str, opt_fields: Option<Vec<models::JobOptField>>) -> Result<Vec<models::Job>, Error<GetJobsError>>;
+
+    /// GET /api/projects/{projectId}/jobs/page
+    ///
+    /// Get Page of jobs with information such as current state and progress (if available).
+    async fn get_jobs_page<'project_id, 'page, 'size, 'sort, 'opt_fields>(&self, project_id: &'project_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::JobOptField>>) -> Result<models::PagedModelJob, Error<GetJobsPageError>>;
+
+    /// GET /api/projects/{projectId}/has-jobs
+    ///
+    /// 
+    async fn has_jobs<'project_id, 'include_finished>(&self, project_id: &'project_id str, include_finished: Option<bool>) -> Result<bool, Error<HasJobsError>>;
+
+    /// POST /api/job-configs/{name}
+    ///
+    /// Add new job configuration with given name.
+    async fn save_job_config<'name, 'job_submission, 'override_existing, 'move_parameters_to_config_map>(&self, name: &'name str, job_submission: models::JobSubmission, override_existing: Option<bool>, move_parameters_to_config_map: Option<bool>) -> Result<models::StoredJobSubmission, Error<SaveJobConfigError>>;
+
+    /// POST /api/projects/{projectId}/jobs
+    ///
+    /// Start computation for given compounds and with given parameters.
+    async fn start_job<'project_id, 'job_submission, 'opt_fields>(&self, project_id: &'project_id str, job_submission: models::JobSubmission, opt_fields: Option<Vec<models::JobOptField>>) -> Result<models::Job, Error<StartJobError>>;
+
+    /// POST /api/projects/{projectId}/jobs/from-config
+    ///
+    /// Start computation for given compounds and with parameters from a stored job-config.
+    async fn start_job_from_config<'project_id, 'job_config_name, 'request_body, 'recompute, 'opt_fields>(&self, project_id: &'project_id str, job_config_name: &'job_config_name str, request_body: Vec<String>, recompute: Option<bool>, opt_fields: Option<Vec<models::JobOptField>>) -> Result<models::Job, Error<StartJobFromConfigError>>;
+}
+
+pub struct JobsApiClient {
+    configuration: Arc<configuration::Configuration>
+}
+
+impl JobsApiClient {
+    pub fn new(configuration: Arc<configuration::Configuration>) -> Self {
+        Self { configuration }
+    }
+}
 
 
-/// struct for typed errors of method [`delete_job`]
+
+#[async_trait]
+impl JobsApi for JobsApiClient {
+    /// Delete job. Specify how to behave for running jobs.
+    async fn delete_job<'project_id, 'job_id, 'cancel_if_running, 'await_deletion>(&self, project_id: &'project_id str, job_id: &'job_id str, cancel_if_running: Option<bool>, await_deletion: Option<bool>) -> Result<(), Error<DeleteJobError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/jobs/{jobId}", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), jobId=crate::apis::urlencode(job_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::DELETE, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = cancel_if_running {
+            local_var_req_builder = local_var_req_builder.query(&[("cancelIfRunning", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = await_deletion {
+            local_var_req_builder = local_var_req_builder.query(&[("awaitDeletion", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            Ok(())
+        } else {
+            let local_var_entity: Option<DeleteJobError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Delete job configuration with given name.
+    async fn delete_job_config<'name>(&self, name: &'name str) -> Result<(), Error<DeleteJobConfigError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/job-configs/{name}", local_var_configuration.base_path, name=crate::apis::urlencode(name));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::DELETE, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            Ok(())
+        } else {
+            let local_var_entity: Option<DeleteJobConfigError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Delete ALL jobs. Specify how to behave for running jobs.
+    async fn delete_jobs<'project_id, 'cancel_if_running, 'await_deletion>(&self, project_id: &'project_id str, cancel_if_running: Option<bool>, await_deletion: Option<bool>) -> Result<(), Error<DeleteJobsError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/jobs", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::DELETE, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = cancel_if_running {
+            local_var_req_builder = local_var_req_builder.query(&[("cancelIfRunning", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = await_deletion {
+            local_var_req_builder = local_var_req_builder.query(&[("awaitDeletion", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            Ok(())
+        } else {
+            let local_var_entity: Option<DeleteJobsError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Get a CLI command for the given job configuration.
+    async fn get_command<'job_submission>(&self, job_submission: models::JobSubmission) -> Result<Vec<String>, Error<GetCommandError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/job-configs/get-command", local_var_configuration.base_path);
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::POST, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+        local_var_req_builder = local_var_req_builder.json(&job_submission);
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;String&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;String&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetCommandError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Request default job configuration
+    async fn get_default_job_config<'include_config_map, 'move_parameters_to_config_map, 'include_custom_dbs_for_structure_search>(&self, include_config_map: Option<bool>, move_parameters_to_config_map: Option<bool>, include_custom_dbs_for_structure_search: Option<bool>) -> Result<models::JobSubmission, Error<GetDefaultJobConfigError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/default-job-config", local_var_configuration.base_path);
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = include_config_map {
+            local_var_req_builder = local_var_req_builder.query(&[("includeConfigMap", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = move_parameters_to_config_map {
+            local_var_req_builder = local_var_req_builder.query(&[("moveParametersToConfigMap", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = include_custom_dbs_for_structure_search {
+            local_var_req_builder = local_var_req_builder.query(&[("includeCustomDbsForStructureSearch", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::JobSubmission`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::JobSubmission`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetDefaultJobConfigError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Get job information and its current state and progress (if available).
+    async fn get_job<'project_id, 'job_id, 'opt_fields>(&self, project_id: &'project_id str, job_id: &'job_id str, opt_fields: Option<Vec<models::JobOptField>>) -> Result<models::Job, Error<GetJobError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/jobs/{jobId}", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id), jobId=crate::apis::urlencode(job_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Job`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::Job`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetJobError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Request job configuration with given name.
+    async fn get_job_config<'name, 'move_parameters_to_config_map>(&self, name: &'name str, move_parameters_to_config_map: Option<bool>) -> Result<models::StoredJobSubmission, Error<GetJobConfigError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/job-configs/{name}", local_var_configuration.base_path, name=crate::apis::urlencode(name));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = move_parameters_to_config_map {
+            local_var_req_builder = local_var_req_builder.query(&[("moveParametersToConfigMap", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::StoredJobSubmission`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::StoredJobSubmission`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetJobConfigError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// [DEPRECATED] Get all (non-default) job configuration names  <p>  [DEPRECATED] Use /job-configs to get all configs with names. This endpoint is based on local file paths and will likely be removed in future versions of this API.
+    async fn get_job_config_names<>(&self, ) -> Result<Vec<String>, Error<GetJobConfigNamesError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/job-config-names", local_var_configuration.base_path);
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;String&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;String&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetJobConfigNamesError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Request all available job configurations
+    async fn get_job_configs<>(&self, ) -> Result<Vec<models::StoredJobSubmission>, Error<GetJobConfigsError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/job-configs", local_var_configuration.base_path);
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::StoredJobSubmission&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::StoredJobSubmission&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetJobConfigsError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// [DEPRECATED] Get list of all available jobs with information such as current state and progress (if available).  <p>  [DEPRECATED] Use /jobs/page instead. Loading all jobs at once does not scale for long running projects.  This endpoint will be removed in the next major version of this API.
+    async fn get_jobs<'project_id, 'opt_fields>(&self, project_id: &'project_id str, opt_fields: Option<Vec<models::JobOptField>>) -> Result<Vec<models::Job>, Error<GetJobsError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/jobs", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::Job&gt;`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `Vec&lt;models::Job&gt;`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetJobsError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Get Page of jobs with information such as current state and progress (if available).
+    async fn get_jobs_page<'project_id, 'page, 'size, 'sort, 'opt_fields>(&self, project_id: &'project_id str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::JobOptField>>) -> Result<models::PagedModelJob, Error<GetJobsPageError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/jobs/page", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = page {
+            local_var_req_builder = local_var_req_builder.query(&[("page", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = size {
+            local_var_req_builder = local_var_req_builder.query(&[("size", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = sort {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelJob`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::PagedModelJob`")))),
+            }
+        } else {
+            let local_var_entity: Option<GetJobsPageError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    async fn has_jobs<'project_id, 'include_finished>(&self, project_id: &'project_id str, include_finished: Option<bool>) -> Result<bool, Error<HasJobsError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/has-jobs", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::GET, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = include_finished {
+            local_var_req_builder = local_var_req_builder.query(&[("includeFinished", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `bool`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `bool`")))),
+            }
+        } else {
+            let local_var_entity: Option<HasJobsError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Add new job configuration with given name.
+    async fn save_job_config<'name, 'job_submission, 'override_existing, 'move_parameters_to_config_map>(&self, name: &'name str, job_submission: models::JobSubmission, override_existing: Option<bool>, move_parameters_to_config_map: Option<bool>) -> Result<models::StoredJobSubmission, Error<SaveJobConfigError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/job-configs/{name}", local_var_configuration.base_path, name=crate::apis::urlencode(name));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::POST, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = override_existing {
+            local_var_req_builder = local_var_req_builder.query(&[("overrideExisting", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = move_parameters_to_config_map {
+            local_var_req_builder = local_var_req_builder.query(&[("moveParametersToConfigMap", &param_value.to_string())]);
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+        local_var_req_builder = local_var_req_builder.json(&job_submission);
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::StoredJobSubmission`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::StoredJobSubmission`")))),
+            }
+        } else {
+            let local_var_entity: Option<SaveJobConfigError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Start computation for given compounds and with given parameters.
+    async fn start_job<'project_id, 'job_submission, 'opt_fields>(&self, project_id: &'project_id str, job_submission: models::JobSubmission, opt_fields: Option<Vec<models::JobOptField>>) -> Result<models::Job, Error<StartJobError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/jobs", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::POST, local_var_uri_str.as_str());
+
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+        local_var_req_builder = local_var_req_builder.json(&job_submission);
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Job`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::Job`")))),
+            }
+        } else {
+            let local_var_entity: Option<StartJobError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+    /// Start computation for given compounds and with parameters from a stored job-config.
+    async fn start_job_from_config<'project_id, 'job_config_name, 'request_body, 'recompute, 'opt_fields>(&self, project_id: &'project_id str, job_config_name: &'job_config_name str, request_body: Vec<String>, recompute: Option<bool>, opt_fields: Option<Vec<models::JobOptField>>) -> Result<models::Job, Error<StartJobFromConfigError>> {
+        let local_var_configuration = &self.configuration;
+
+        let local_var_client = &local_var_configuration.client;
+
+        let local_var_uri_str = format!("{}/api/projects/{projectId}/jobs/from-config", local_var_configuration.base_path, projectId=crate::apis::urlencode(project_id));
+        let mut local_var_req_builder = local_var_client.request(reqwest::Method::POST, local_var_uri_str.as_str());
+
+        local_var_req_builder = local_var_req_builder.query(&[("jobConfigName", &job_config_name.to_string())]);
+        if let Some(ref param_value) = recompute {
+            local_var_req_builder = local_var_req_builder.query(&[("recompute", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = opt_fields {
+            local_var_req_builder = match "multi" {
+                "multi" => local_var_req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
+                _ => local_var_req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            };
+        }
+        if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
+            local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());
+        }
+        local_var_req_builder = local_var_req_builder.json(&request_body);
+
+        let local_var_req = local_var_req_builder.build()?;
+        let local_var_resp = local_var_client.execute(local_var_req).await?;
+
+        let local_var_status = local_var_resp.status();
+        let local_var_content_type = local_var_resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream");
+        let local_var_content_type = super::ContentType::from(local_var_content_type);
+        let local_var_content = local_var_resp.text().await?;
+
+        if !local_var_status.is_client_error() && !local_var_status.is_server_error() {
+            match local_var_content_type {
+                ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
+                ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Job`"))),
+                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `models::Job`")))),
+            }
+        } else {
+            let local_var_entity: Option<StartJobFromConfigError> = serde_json::from_str(&local_var_content).ok();
+            let local_var_error = ResponseContent { status: local_var_status, content: local_var_content, entity: local_var_entity };
+            Err(Error::ResponseError(local_var_error))
+        }
+    }
+
+}
+
+/// struct for typed errors of method [`JobsApi::delete_job`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteJobError {
@@ -25,7 +744,7 @@ pub enum DeleteJobError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`delete_job_config`]
+/// struct for typed errors of method [`JobsApi::delete_job_config`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteJobConfigError {
@@ -35,7 +754,7 @@ pub enum DeleteJobConfigError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`delete_jobs`]
+/// struct for typed errors of method [`JobsApi::delete_jobs`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteJobsError {
@@ -45,7 +764,7 @@ pub enum DeleteJobsError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_command`]
+/// struct for typed errors of method [`JobsApi::get_command`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetCommandError {
@@ -54,7 +773,7 @@ pub enum GetCommandError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_default_job_config`]
+/// struct for typed errors of method [`JobsApi::get_default_job_config`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetDefaultJobConfigError {
@@ -63,7 +782,7 @@ pub enum GetDefaultJobConfigError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_job`]
+/// struct for typed errors of method [`JobsApi::get_job`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetJobError {
@@ -73,7 +792,7 @@ pub enum GetJobError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_job_config`]
+/// struct for typed errors of method [`JobsApi::get_job_config`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetJobConfigError {
@@ -83,7 +802,7 @@ pub enum GetJobConfigError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_job_config_names`]
+/// struct for typed errors of method [`JobsApi::get_job_config_names`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetJobConfigNamesError {
@@ -91,7 +810,7 @@ pub enum GetJobConfigNamesError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_job_configs`]
+/// struct for typed errors of method [`JobsApi::get_job_configs`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetJobConfigsError {
@@ -99,7 +818,7 @@ pub enum GetJobConfigsError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_jobs`]
+/// struct for typed errors of method [`JobsApi::get_jobs`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetJobsError {
@@ -109,7 +828,7 @@ pub enum GetJobsError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`get_jobs_page`]
+/// struct for typed errors of method [`JobsApi::get_jobs_page`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetJobsPageError {
@@ -119,7 +838,7 @@ pub enum GetJobsPageError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`has_jobs`]
+/// struct for typed errors of method [`JobsApi::has_jobs`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum HasJobsError {
@@ -129,7 +848,7 @@ pub enum HasJobsError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`save_job_config`]
+/// struct for typed errors of method [`JobsApi::save_job_config`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum SaveJobConfigError {
@@ -139,7 +858,7 @@ pub enum SaveJobConfigError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`start_job`]
+/// struct for typed errors of method [`JobsApi::start_job`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum StartJobError {
@@ -149,7 +868,7 @@ pub enum StartJobError {
     UnknownValue(serde_json::Value),
 }
 
-/// struct for typed errors of method [`start_job_from_config`]
+/// struct for typed errors of method [`JobsApi::start_job_from_config`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum StartJobFromConfigError {
@@ -157,633 +876,5 @@ pub enum StartJobFromConfigError {
     Status404(models::ProblemDetail),
     Status400(models::ProblemDetail),
     UnknownValue(serde_json::Value),
-}
-
-
-/// Delete job. Specify how to behave for running jobs.
-pub async fn delete_job(configuration: &configuration::Configuration, project_id: &str, job_id: &str, cancel_if_running: Option<bool>, await_deletion: Option<bool>) -> Result<(), Error<DeleteJobError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_job_id = job_id;
-    let p_query_cancel_if_running = cancel_if_running;
-    let p_query_await_deletion = await_deletion;
-
-    let uri_str = format!("{}/api/projects/{projectId}/jobs/{jobId}", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), jobId=crate::apis::urlencode(p_path_job_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::DELETE, &uri_str);
-
-    if let Some(ref param_value) = p_query_cancel_if_running {
-        req_builder = req_builder.query(&[("cancelIfRunning", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_await_deletion {
-        req_builder = req_builder.query(&[("awaitDeletion", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-
-    if !status.is_client_error() && !status.is_server_error() {
-        Ok(())
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<DeleteJobError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Delete job configuration with given name.
-pub async fn delete_job_config(configuration: &configuration::Configuration, name: &str) -> Result<(), Error<DeleteJobConfigError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_name = name;
-
-    let uri_str = format!("{}/api/job-configs/{name}", configuration.base_path, name=crate::apis::urlencode(p_path_name));
-    let mut req_builder = configuration.client.request(reqwest::Method::DELETE, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-
-    if !status.is_client_error() && !status.is_server_error() {
-        Ok(())
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<DeleteJobConfigError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Delete ALL jobs. Specify how to behave for running jobs.
-pub async fn delete_jobs(configuration: &configuration::Configuration, project_id: &str, cancel_if_running: Option<bool>, await_deletion: Option<bool>) -> Result<(), Error<DeleteJobsError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_query_cancel_if_running = cancel_if_running;
-    let p_query_await_deletion = await_deletion;
-
-    let uri_str = format!("{}/api/projects/{projectId}/jobs", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::DELETE, &uri_str);
-
-    if let Some(ref param_value) = p_query_cancel_if_running {
-        req_builder = req_builder.query(&[("cancelIfRunning", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_await_deletion {
-        req_builder = req_builder.query(&[("awaitDeletion", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-
-    if !status.is_client_error() && !status.is_server_error() {
-        Ok(())
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<DeleteJobsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Get a CLI command for the given job configuration.
-pub async fn get_command(configuration: &configuration::Configuration, job_submission: models::JobSubmission) -> Result<Vec<String>, Error<GetCommandError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_body_job_submission = job_submission;
-
-    let uri_str = format!("{}/api/job-configs/get-command", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-    req_builder = req_builder.json(&p_body_job_submission);
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;String&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;String&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetCommandError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Request default job configuration
-pub async fn get_default_job_config(configuration: &configuration::Configuration, include_config_map: Option<bool>, move_parameters_to_config_map: Option<bool>, include_custom_dbs_for_structure_search: Option<bool>) -> Result<models::JobSubmission, Error<GetDefaultJobConfigError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_query_include_config_map = include_config_map;
-    let p_query_move_parameters_to_config_map = move_parameters_to_config_map;
-    let p_query_include_custom_dbs_for_structure_search = include_custom_dbs_for_structure_search;
-
-    let uri_str = format!("{}/api/default-job-config", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_include_config_map {
-        req_builder = req_builder.query(&[("includeConfigMap", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_move_parameters_to_config_map {
-        req_builder = req_builder.query(&[("moveParametersToConfigMap", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_include_custom_dbs_for_structure_search {
-        req_builder = req_builder.query(&[("includeCustomDbsForStructureSearch", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::JobSubmission`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::JobSubmission`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetDefaultJobConfigError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Get job information and its current state and progress (if available).
-pub async fn get_job(configuration: &configuration::Configuration, project_id: &str, job_id: &str, opt_fields: Option<Vec<models::JobOptField>>) -> Result<models::Job, Error<GetJobError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_path_job_id = job_id;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/jobs/{jobId}", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id), jobId=crate::apis::urlencode(p_path_job_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Job`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::Job`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetJobError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Request job configuration with given name.
-pub async fn get_job_config(configuration: &configuration::Configuration, name: &str, move_parameters_to_config_map: Option<bool>) -> Result<models::StoredJobSubmission, Error<GetJobConfigError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_name = name;
-    let p_query_move_parameters_to_config_map = move_parameters_to_config_map;
-
-    let uri_str = format!("{}/api/job-configs/{name}", configuration.base_path, name=crate::apis::urlencode(p_path_name));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_move_parameters_to_config_map {
-        req_builder = req_builder.query(&[("moveParametersToConfigMap", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::StoredJobSubmission`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::StoredJobSubmission`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetJobConfigError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// [DEPRECATED] Get all (non-default) job configuration names  <p>  [DEPRECATED] Use /job-configs to get all configs with names. This endpoint is based on local file paths and will likely be removed in future versions of this API.
-#[deprecated]
-pub async fn get_job_config_names(configuration: &configuration::Configuration, ) -> Result<Vec<String>, Error<GetJobConfigNamesError>> {
-
-    let uri_str = format!("{}/api/job-config-names", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;String&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;String&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetJobConfigNamesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Request all available job configurations
-pub async fn get_job_configs(configuration: &configuration::Configuration, ) -> Result<Vec<models::StoredJobSubmission>, Error<GetJobConfigsError>> {
-
-    let uri_str = format!("{}/api/job-configs", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::StoredJobSubmission&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::StoredJobSubmission&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetJobConfigsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// [DEPRECATED] Get list of all available jobs with information such as current state and progress (if available).  <p>  [DEPRECATED] Use /jobs/page instead. Loading all jobs at once does not scale for long running projects.  This endpoint will be removed in the next major version of this API.
-#[deprecated]
-pub async fn get_jobs(configuration: &configuration::Configuration, project_id: &str, opt_fields: Option<Vec<models::JobOptField>>) -> Result<Vec<models::Job>, Error<GetJobsError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/jobs", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::Job&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::Job&gt;`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetJobsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Get Page of jobs with information such as current state and progress (if available).
-pub async fn get_jobs_page(configuration: &configuration::Configuration, project_id: &str, page: Option<i32>, size: Option<i32>, sort: Option<Vec<String>>, opt_fields: Option<Vec<models::JobOptField>>) -> Result<models::PagedModelJob, Error<GetJobsPageError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_query_page = page;
-    let p_query_size = size;
-    let p_query_sort = sort;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/jobs/page", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_page {
-        req_builder = req_builder.query(&[("page", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_size {
-        req_builder = req_builder.query(&[("size", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_sort {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("sort".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("sort", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PagedModelJob`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PagedModelJob`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<GetJobsPageError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-pub async fn has_jobs(configuration: &configuration::Configuration, project_id: &str, include_finished: Option<bool>) -> Result<bool, Error<HasJobsError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_query_include_finished = include_finished;
-
-    let uri_str = format!("{}/api/projects/{projectId}/has-jobs", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
-
-    if let Some(ref param_value) = p_query_include_finished {
-        req_builder = req_builder.query(&[("includeFinished", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `bool`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `bool`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<HasJobsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Add new job configuration with given name.
-pub async fn save_job_config(configuration: &configuration::Configuration, name: &str, job_submission: models::JobSubmission, override_existing: Option<bool>, move_parameters_to_config_map: Option<bool>) -> Result<models::StoredJobSubmission, Error<SaveJobConfigError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_name = name;
-    let p_body_job_submission = job_submission;
-    let p_query_override_existing = override_existing;
-    let p_query_move_parameters_to_config_map = move_parameters_to_config_map;
-
-    let uri_str = format!("{}/api/job-configs/{name}", configuration.base_path, name=crate::apis::urlencode(p_path_name));
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
-
-    if let Some(ref param_value) = p_query_override_existing {
-        req_builder = req_builder.query(&[("overrideExisting", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_move_parameters_to_config_map {
-        req_builder = req_builder.query(&[("moveParametersToConfigMap", &param_value.to_string())]);
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-    req_builder = req_builder.json(&p_body_job_submission);
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::StoredJobSubmission`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::StoredJobSubmission`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<SaveJobConfigError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Start computation for given compounds and with given parameters.
-pub async fn start_job(configuration: &configuration::Configuration, project_id: &str, job_submission: models::JobSubmission, opt_fields: Option<Vec<models::JobOptField>>) -> Result<models::Job, Error<StartJobError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_body_job_submission = job_submission;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/jobs", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
-
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-    req_builder = req_builder.json(&p_body_job_submission);
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Job`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::Job`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<StartJobError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
-}
-
-/// Start computation for given compounds and with parameters from a stored job-config.
-pub async fn start_job_from_config(configuration: &configuration::Configuration, project_id: &str, job_config_name: &str, request_body: Vec<String>, recompute: Option<bool>, opt_fields: Option<Vec<models::JobOptField>>) -> Result<models::Job, Error<StartJobFromConfigError>> {
-    // add a prefix to parameters to efficiently prevent name collisions
-    let p_path_project_id = project_id;
-    let p_query_job_config_name = job_config_name;
-    let p_body_request_body = request_body;
-    let p_query_recompute = recompute;
-    let p_query_opt_fields = opt_fields;
-
-    let uri_str = format!("{}/api/projects/{projectId}/jobs/from-config", configuration.base_path, projectId=crate::apis::urlencode(p_path_project_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
-
-    req_builder = req_builder.query(&[("jobConfigName", &p_query_job_config_name.to_string())]);
-    if let Some(ref param_value) = p_query_recompute {
-        req_builder = req_builder.query(&[("recompute", &param_value.to_string())]);
-    }
-    if let Some(ref param_value) = p_query_opt_fields {
-        req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("optFields".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("optFields", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
-        };
-    }
-    if let Some(ref user_agent) = configuration.user_agent {
-        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
-    }
-    req_builder = req_builder.json(&p_body_request_body);
-
-    let req = req_builder.build()?;
-    let resp = configuration.client.execute(req).await?;
-
-    let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
-
-    if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Job`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::Job`")))),
-        }
-    } else {
-        let content = resp.text().await?;
-        let entity: Option<StartJobFromConfigError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
-    }
 }
 

@@ -14,11 +14,13 @@ serde_json = "^1.0"
 serde_repr = "^0.1"
 url = "^2.5"
 chrono = { version = "^0.4",  features = ["serde"] }
-tokio = { version = "^1.46.0", features = ["fs", "time"] }
-tokio-util = { version = "^0.7", features = ["codec"] }
+async-trait = "^0.1"
+tokio = { version = "^1.46.0", features = ["time"] }
 reqwest = { version = "^0.13", default-features = false, features = ["json", "multipart", "stream", "query", "form"] }
-
 [features]
 default = ["native-tls"]
 native-tls = ["reqwest/native-tls"]
 rustls = ["reqwest/rustls"]
+
+[dev-dependencies]
+tokio = { version = "^1.46.0", features = ["macros", "rt-multi-thread"] }

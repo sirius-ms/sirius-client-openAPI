@@ -1,6 +1,6 @@
 {
 	"packageName" : "sirius-client",
-	"library" : "reqwest",
-	"supportAsync" : true,
+	"library" : "reqwest-trait",
+	"topLevelApiClient" : true,
 	"hideGenerationTimestamp": true
 }
