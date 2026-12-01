@@ -1,0 +1,6 @@
+{
+	"packageName" : "sirius-client",
+	"library" : "reqwest",
+	"supportAsync" : true,
+	"hideGenerationTimestamp": true
+}
