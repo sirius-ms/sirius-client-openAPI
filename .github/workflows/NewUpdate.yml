@@ -30,6 +30,8 @@ jobs:
           cd .updater/openapi_generator
           wget -nv https://repo1.maven.org/maven2/org/openapitools/openapi-generator-cli/7.10.0/openapi-generator-cli-7.10.0.jar -O openapi-generator-cli-7.10.jar
           wget -nv https://repo1.maven.org/maven2/org/openapitools/openapi-generator-cli/7.16.0/openapi-generator-cli-7.16.0.jar -O openapi-generator-cli-7.16.jar
+          # Rust: client-api_rust/generate.sh patches reqwest-trait output verified against 7.27
+          wget -nv https://repo1.maven.org/maven2/org/openapitools/openapi-generator-cli/7.27.0/openapi-generator-cli-7.27.0.jar -O openapi-generator-cli-7.27.jar
       - name: Download SIRIUS Release
         uses: nick-fields/retry@v4
         with:
@@ -139,6 +141,12 @@ jobs:
           chmod +x ./patches/insert_wait_for_job_completion_in_rsirius_api.sh
           ./patches/insert_wait_for_job_completion_in_rsirius_api.sh
         working-directory: client-api_r
+      - name: Generate and format Rust package
+        # Generates from api-docs-enums.json, patches known generator bugs (fails if the patches stop
+        # matching) and copies in the hand-written SiriusSdk/SiriusApi.
+        env:
+          OPENAPI_GENERATOR: java -jar .updater/openapi_generator/openapi-generator-cli-7.27.jar
+        run: bash client-api_rust/generate.sh
       - name: Set up R for the surface extractor
         uses: r-lib/actions/setup-r@v2
         with:
