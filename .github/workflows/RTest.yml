@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        r-version: [ "4.1", "4.2", "4.3", "4.4", "4.5" ]
+        r-version: [ "4.1", "4.2", "4.3", "4.4", "4.5", "4.6" ]
     env:
       SIRIUS_USER: ${{ secrets.SIRIUS_USER }}
       SIRIUS_PW: ${{ secrets.SIRIUS_PW }}
