@@ -30,7 +30,7 @@ pub struct StructureCandidate {
     /// List of spectral library matches belonging to the structure candidate  OPTIONAL: needs to be added by parameter
     #[serde(rename = "spectralLibraryMatches", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub spectral_library_matches: Option<Option<Vec<models::SpectralLibraryMatch>>>,
-    #[serde(rename = "xlogP", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "xlogP", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub xlog_p: Option<Option<f64>>,
 }
 

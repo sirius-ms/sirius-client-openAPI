@@ -18,7 +18,7 @@ pub struct FragmentationTree {
     pub fragments: Option<Vec<models::FragmentNode>>,
     #[serde(rename = "losses", skip_serializing_if = "Option::is_none")]
     pub losses: Option<Vec<models::LossEdge>>,
-    #[serde(rename = "treeScore", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "treeScore", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub tree_score: Option<f64>,
     #[serde(rename = "molecularFormula", skip_serializing_if = "Option::is_none")]
     pub molecular_formula: Option<String>,

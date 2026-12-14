@@ -21,10 +21,10 @@ pub struct SpectralLibrarySearch {
     #[serde(rename = "spectraSearchDBs", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub spectra_search_dbs: Option<Option<Vec<String>>>,
     /// Maximum allowed mass deviation in ppm for matching the precursor. If not specified, the same value as for the peaks is used.
-    #[serde(rename = "precursorDeviationPpm", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "precursorDeviationPpm", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub precursor_deviation_ppm: Option<Option<f64>>,
     /// Minimal spectral similarity of a spectral match to be considered a hit.
-    #[serde(rename = "minSimilarity", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "minSimilarity", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub min_similarity: Option<Option<f32>>,
     /// Minimal number of matching peaks of a spectral match to be considered a hit.
     #[serde(rename = "minNumOfPeaks", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
@@ -33,7 +33,7 @@ pub struct SpectralLibrarySearch {
     #[serde(rename = "enableAnalogueSearch", skip_serializing_if = "Option::is_none")]
     pub enable_analogue_search: Option<bool>,
     /// Minimal spectral similarity of a spectral match to be considered an analogue hit.
-    #[serde(rename = "minSimilarityAnalogue", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "minSimilarityAnalogue", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub min_similarity_analogue: Option<Option<f32>>,
     /// Minimal number of matching peaks of a spectral match to be considered an analogue hit.
     #[serde(rename = "minNumOfPeaksAnalogue", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
@@ -41,7 +41,7 @@ pub struct SpectralLibrarySearch {
     #[serde(rename = "scoring", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub scoring: Option<Option<models::SpectralMatchingType>>,
     /// NO LONGER SUPPORTED (IGNORED)  Maximum allowed mass deviation in ppm for matching peaks.
-    #[serde(rename = "peakDeviationPpm", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "peakDeviationPpm", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub peak_deviation_ppm: Option<Option<f64>>,
 }
 

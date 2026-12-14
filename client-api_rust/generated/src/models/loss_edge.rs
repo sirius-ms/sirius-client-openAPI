@@ -19,7 +19,7 @@ pub struct LossEdge {
     pub target_fragment_idx: Option<i32>,
     #[serde(rename = "molecularFormula", skip_serializing_if = "Option::is_none")]
     pub molecular_formula: Option<String>,
-    #[serde(rename = "score", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "score", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub score: Option<f64>,
 }
 

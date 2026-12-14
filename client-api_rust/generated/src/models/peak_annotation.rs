@@ -23,19 +23,19 @@ pub struct PeakAnnotation {
     #[serde(rename = "adduct", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub adduct: Option<Option<String>>,
     /// Exact mass of the annotated molecular formula and adduct
-    #[serde(rename = "exactMass", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "exactMass", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub exact_mass: Option<Option<f64>>,
     /// Absolute mass deviation of the exact mass to the measured peak mass in mDa
-    #[serde(rename = "massDeviationMz", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "massDeviationMz", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub mass_deviation_mz: Option<Option<f64>>,
     /// Relative mass deviation of the exact mass to the measured peak mass in ppm
-    #[serde(rename = "massDeviationPpm", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "massDeviationPpm", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub mass_deviation_ppm: Option<Option<f64>>,
     /// Absolute mass deviation of the exact mass to the recalibrated peak mass in mDa
-    #[serde(rename = "recalibratedMassDeviationMz", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "recalibratedMassDeviationMz", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub recalibrated_mass_deviation_mz: Option<Option<f64>>,
     /// Relative mass deviation of the exact mass to the recalibrated peak mass in ppm
-    #[serde(rename = "recalibratedMassDeviationPpm", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "recalibratedMassDeviationPpm", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub recalibrated_mass_deviation_ppm: Option<Option<f64>>,
     #[serde(rename = "parentPeak", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub parent_peak: Option<Option<Box<models::ParentPeak>>>,
@@ -49,7 +49,7 @@ pub struct PeakAnnotation {
     #[serde(rename = "substructureBondsCut", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub substructure_bonds_cut: Option<Option<Vec<i32>>>,
     /// EXPERIMENTAL: This field is experimental and may be changed (or even removed) without notice until it is declared stable.   This score roughly reflects the probability of this fragment forming.   This is the score of the path from root to this node which has the maximal score or \"profit\".  The score of a path is equal to the sum of scores of its contained fragments and edges.  Note: Refers to 'totalScore' in CombinatorialNode   Null if substructure annotation not available or not requested.
-    #[serde(rename = "substructureScore", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "substructureScore", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub substructure_score: Option<Option<f32>>,
     /// EXPERIMENTAL: This field is experimental and may be changed (or even removed) without notice until it is declared stable.   Number of hydrogens rearrangements needed to match the substructure to the fragment formula.   Null if substructure annotation not available or not requested.
     #[serde(rename = "hydrogenRearrangements", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]

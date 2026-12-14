@@ -27,12 +27,39 @@ if grep -rnE 'models::models::|if let Some\(ref path\)|local_var_form\.text\(.*t
   exit 1
 fi
 
+# Generator bug: operations returning a plain String only accept text/plain or JSON and reject everything
+# else, so the CSV vector definitions (cf-data, npc-data, fingerid-data) fail on their own response.
+perl -pi -e '
+  s{ContentType::Text => return Err\(.*cannot be converted to `String`.*$}{ContentType::Text => return Ok(local_var_content),};
+  s{ContentType::Unsupported\(local_var_unknown_type\) => return Err\(.*cannot be converted to `String`.*$}{ContentType::Unsupported(_) => return Ok(local_var_content),};
+' "$out"/src/apis/*.rs
+if grep -rn 'cannot be converted to `String`' "$out/src/apis"; then
+  echo "String response patch no longer matches the generator output" >&2
+  exit 1
+fi
+
+# SIRIUS sends non-finite floats as "NaN"/"Infinity" strings (e.g. in stored job configs), which the
+# generated models reject: route every float field through the hand-written non_finite module.
+perl -0777 -pi -e '
+  s{#\[serde\(rename = "([^"]+)", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none"\)\](\r?\n\s*pub \w+: Option<Option<f(?:32|64)>>,)}{#[serde(rename = "$1", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]$2}g;
+  s{#\[serde\(rename = "([^"]+)", skip_serializing_if = "Option::is_none"\)\](\r?\n\s*pub \w+: Option<f(?:32|64)>,)}{#[serde(rename = "$1", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]$2}g;
+  s{#\[serde\(rename = "([^"]+)"\)\](\r?\n\s*pub \w+: f(?:32|64),)}{#[serde(rename = "$1", with = "crate::non_finite::plain")]$2}g;
+' "$out"/src/models/*.rs
+patched=$(cat "$out"/src/models/*.rs | grep -c 'crate::non_finite::' || true)
+floats=$(cat "$out"/src/models/*.rs | grep -cE 'pub [a-z_0-9]+: (Option<)*f(32|64)>*,' || true)
+if [ "$floats" -eq 0 ] || [ "$patched" -ne "$floats" ]; then
+  echo "non-finite float patch no longer covers every float field of the models" >&2
+  exit 1
+fi
+
 # Custom components that cannot be generated
 cp client-api_rust/sirius_api.rs "$out/src/sirius_api.rs"
 cp client-api_rust/sirius_sdk.rs "$out/src/sirius_sdk.rs"
+cp client-api_rust/non_finite.rs "$out/src/non_finite.rs"
 cat >> "$out/src/lib.rs" <<'EOF'
 
 // SDK
+pub mod non_finite;
 pub mod sirius_api;
 pub mod sirius_sdk;
 pub use apis::Api;
@@ -42,8 +69,9 @@ EOF
 # SiriusSdk and SiriusApi poll with tokio::time
 perl -pi -e 's/^(async-trait = .*)$/$1\ntokio = { version = "^1.46.0", features = ["time"] }/' "$out/Cargo.toml"
 grep -q '^tokio = ' "$out/Cargo.toml"
-# Integration tests in generated/tests (kept across regeneration) run on the tokio test runtime
-printf '\n[dev-dependencies]\ntokio = { version = "^1.46.0", features = ["macros", "rt-multi-thread"] }\n' >> "$out/Cargo.toml"
+# Integration tests in generated/tests (kept across regeneration) run on the tokio test runtime;
+# api_client.rs serves canned responses from a local TCP socket (net, io-util)
+printf '\n[dev-dependencies]\ntokio = { version = "^1.46.0", features = ["macros", "rt-multi-thread", "net", "io-util"] }\n' >> "$out/Cargo.toml"
 
 # Package metadata: the generator writes its own authors, the spec's description and "Unlicense"
 perl -0777 -pi -e '

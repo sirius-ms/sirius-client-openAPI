@@ -26,23 +26,23 @@ pub struct FormulaCandidate {
     #[serde(rename = "rank", skip_serializing_if = "Option::is_none")]
     pub rank: Option<i32>,
     /// Normalized Sirius Score of the formula candidate.  If NULL result is not available
-    #[serde(rename = "siriusScoreNormalized", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "siriusScoreNormalized", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub sirius_score_normalized: Option<Option<f64>>,
     /// Sirius Score (isotope + tree score) of the formula candidate.  If NULL result is not available
-    #[serde(rename = "siriusScore", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "siriusScore", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub sirius_score: Option<Option<f64>>,
-    #[serde(rename = "isotopeScore", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "isotopeScore", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub isotope_score: Option<Option<f64>>,
-    #[serde(rename = "treeScore", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "treeScore", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub tree_score: Option<Option<f64>>,
     /// Zodiac Score of the formula candidate.  If NULL result is not available
-    #[serde(rename = "zodiacScore", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "zodiacScore", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub zodiac_score: Option<Option<f64>>,
     #[serde(rename = "numOfExplainedPeaks", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub num_of_explained_peaks: Option<Option<i32>>,
     #[serde(rename = "numOfExplainablePeaks", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub num_of_explainable_peaks: Option<Option<i32>>,
-    #[serde(rename = "totalExplainedIntensity", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "totalExplainedIntensity", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub total_explained_intensity: Option<Option<f64>>,
     #[serde(rename = "medianMassDeviation", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub median_mass_deviation: Option<Option<Box<models::Deviation>>>,

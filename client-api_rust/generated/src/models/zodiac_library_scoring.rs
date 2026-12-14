@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 pub struct ZodiacLibraryScoring {
     #[serde(rename = "enabled", skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
-    #[serde(rename = "minSimilarity", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "minSimilarity", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub min_similarity: Option<f64>,
 }
 

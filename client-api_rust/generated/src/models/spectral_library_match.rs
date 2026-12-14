@@ -18,7 +18,7 @@ pub struct SpectralLibraryMatch {
     #[serde(rename = "rank", skip_serializing_if = "Option::is_none")]
     pub rank: Option<i32>,
     /// Similarity between query and reference spectrum
-    #[serde(rename = "similarity")]
+    #[serde(rename = "similarity", with = "crate::non_finite::plain")]
     pub similarity: f32,
     /// Number of shared/matched peaks
     #[serde(rename = "sharedPeaks", skip_serializing_if = "Option::is_none")]
@@ -40,7 +40,7 @@ pub struct SpectralLibraryMatch {
     pub molecular_formula: Option<String>,
     #[serde(rename = "adduct", skip_serializing_if = "Option::is_none")]
     pub adduct: Option<String>,
-    #[serde(rename = "exactMass", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "exactMass", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub exact_mass: Option<f64>,
     #[serde(rename = "smiles", skip_serializing_if = "Option::is_none")]
     pub smiles: Option<String>,

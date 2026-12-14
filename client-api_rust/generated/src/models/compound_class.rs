@@ -32,7 +32,7 @@ pub struct CompoundClass {
     #[serde(rename = "id", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub id: Option<Option<i32>>,
     /// Prediction probability.
-    #[serde(rename = "probability", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "probability", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub probability: Option<f64>,
     /// Absolute index of this property in the predicted vector/embedding
     #[serde(rename = "index", skip_serializing_if = "Option::is_none")]

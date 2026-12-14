@@ -150,7 +150,7 @@ impl LoginAndAccountApi for LoginAndAccountApiClient {
             match local_var_content_type {
                 ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
                 ContentType::Text => return Ok(local_var_content),
-                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `String`")))),
+                ContentType::Unsupported(_) => return Ok(local_var_content),
             }
         } else {
             let local_var_entity: Option<GetSignUpUrlError> = serde_json::from_str(&local_var_content).ok();
@@ -405,7 +405,7 @@ impl LoginAndAccountApi for LoginAndAccountApiClient {
             match local_var_content_type {
                 ContentType::Json => serde_json::from_str(&local_var_content).map_err(Error::from),
                 ContentType::Text => return Ok(local_var_content),
-                ContentType::Unsupported(local_var_unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{local_var_unknown_type}` content type response that cannot be converted to `String`")))),
+                ContentType::Unsupported(_) => return Ok(local_var_content),
             }
         } else {
             let local_var_entity: Option<SignUpError> = serde_json::from_str(&local_var_content).ok();

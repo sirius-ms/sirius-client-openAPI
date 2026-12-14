@@ -24,28 +24,28 @@ pub struct Feature {
     #[serde(rename = "runId", skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
     /// Average m/z over the whole feature
-    #[serde(rename = "averageMz", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "averageMz", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub average_mz: Option<Option<f64>>,
     /// m/z at the apex of the feature, the m/z this feature was measured at in its run
-    #[serde(rename = "apexMz", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "apexMz", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub apex_mz: Option<Option<f64>>,
     /// Start of the feature on the retention time axis in seconds
-    #[serde(rename = "rtStartSeconds", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rtStartSeconds", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub rt_start_seconds: Option<Option<f64>>,
     /// End of the feature on the retention time axis in seconds
-    #[serde(rename = "rtEndSeconds", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rtEndSeconds", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub rt_end_seconds: Option<Option<f64>>,
     /// Apex of the feature on the retention time axis in seconds
-    #[serde(rename = "rtApexSeconds", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rtApexSeconds", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub rt_apex_seconds: Option<Option<f64>>,
     /// Full width at half maximum of the feature on the retention time axis in seconds
-    #[serde(rename = "rtFwhmSeconds", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rtFwhmSeconds", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub rt_fwhm_seconds: Option<Option<f64>>,
     /// Feature quantity measured as the intensity of the apex of the feature
-    #[serde(rename = "apexIntensity", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "apexIntensity", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub apex_intensity: Option<Option<f64>>,
     /// Feature quantity measured as the area under the curve of the whole feature
-    #[serde(rename = "areaUnderCurve", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "areaUnderCurve", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub area_under_curve: Option<Option<f64>>,
 }
 

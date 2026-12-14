@@ -19,18 +19,18 @@ pub struct FeatureImport {
     /// Externally provided FeatureId (by some preprocessing tool). This FeatureId is NOT used by SIRIUS but is stored to ease mapping information back to the source.
     #[serde(rename = "externalFeatureId", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub external_feature_id: Option<Option<String>>,
-    #[serde(rename = "ionMass")]
+    #[serde(rename = "ionMass", with = "crate::non_finite::plain")]
     pub ion_mass: f64,
     #[serde(rename = "charge")]
     pub charge: i32,
     /// Detected adducts of this feature. Can be NULL or empty if no adducts are known.
     #[serde(rename = "detectedAdducts", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub detected_adducts: Option<Option<Vec<String>>>,
-    #[serde(rename = "rtStartSeconds", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rtStartSeconds", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub rt_start_seconds: Option<Option<f64>>,
-    #[serde(rename = "rtEndSeconds", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rtEndSeconds", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub rt_end_seconds: Option<Option<f64>>,
-    #[serde(rename = "rtApexSeconds", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rtApexSeconds", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub rt_apex_seconds: Option<Option<f64>>,
     #[serde(rename = "dataQuality", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub data_quality: Option<Option<models::DataQuality>>,

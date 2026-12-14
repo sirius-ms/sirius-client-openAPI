@@ -21,15 +21,15 @@ pub struct FragmentNode {
     /// This combines the ionization plus adduct of the fragment. In contrast to the <code>FragmentationTree</code>'s adduct,  this adduct may not include any in-source loss.
     #[serde(rename = "adduct", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub adduct: Option<Option<String>>,
-    #[serde(rename = "massDeviationDa", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "massDeviationDa", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub mass_deviation_da: Option<Option<f64>>,
-    #[serde(rename = "massDeviationPpm", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "massDeviationPpm", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub mass_deviation_ppm: Option<Option<f64>>,
-    #[serde(rename = "score", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "score", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub score: Option<Option<f64>>,
-    #[serde(rename = "intensity", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "intensity", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub intensity: Option<Option<f64>>,
-    #[serde(rename = "mz", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "mz", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub mz: Option<Option<f64>>,
 }
 

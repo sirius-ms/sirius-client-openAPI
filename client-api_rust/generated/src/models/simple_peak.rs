@@ -13,9 +13,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SimplePeak {
-    #[serde(rename = "mz", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "mz", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub mz: Option<f64>,
-    #[serde(rename = "intensity", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "intensity", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub intensity: Option<f64>,
 }
 

@@ -20,13 +20,13 @@ pub struct Compound {
     #[serde(rename = "name", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub name: Option<Option<String>>,
     /// The merged/consensus retention time start (earliest rt) of the compound
-    #[serde(rename = "rtStartSeconds", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rtStartSeconds", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub rt_start_seconds: Option<Option<f64>>,
     /// The merged/consensus retention time end (latest rt) of the compound
-    #[serde(rename = "rtEndSeconds", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rtEndSeconds", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub rt_end_seconds: Option<Option<f64>>,
     /// Neutral mass of the compound. Ion mass minus the mass of the assigned adduct of each feature of  the compound should result in the same neutral mass
-    #[serde(rename = "neutralMass", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "neutralMass", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub neutral_mass: Option<Option<f64>>,
     /// List of aligned features (adducts) that belong to the compound
     #[serde(rename = "features", skip_serializing_if = "Option::is_none")]

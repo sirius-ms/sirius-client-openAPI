@@ -26,7 +26,7 @@ pub struct Sirius {
     #[serde(rename = "numberOfCandidatesPerIonization", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub number_of_candidates_per_ionization: Option<Option<i32>>,
     /// Maximum allowed mass deviation. Only molecular formulas within this mass window are considered.
-    #[serde(rename = "massAccuracyMS2ppm", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "massAccuracyMS2ppm", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub mass_accuracy_ms2ppm: Option<Option<f64>>,
     #[serde(rename = "isotopeMs2Settings", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub isotope_ms2_settings: Option<Option<models::IsotopeMs2Strategy>>,
@@ -40,7 +40,7 @@ pub struct Sirius {
     #[serde(rename = "performBottomUpSearch", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub perform_bottom_up_search: Option<Option<bool>>,
     /// Specifies the m/z below which de novo molecular formula generation is enabled. Set to 0 to disable de novo molecular formula generation.
-    #[serde(rename = "performDenovoBelowMz", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "performDenovoBelowMz", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub perform_denovo_below_mz: Option<Option<f64>>,
     /// List of structure databases to extract molecular formulas from, to reduce the formula search space.  SIRIUS is quite good at de novo formula annotation, so only enable if you have a good reason.
     #[serde(rename = "formulaSearchDBs", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
@@ -65,7 +65,7 @@ pub struct Sirius {
     #[serde(rename = "injectSpecLibMatchFormulas", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub inject_spec_lib_match_formulas: Option<Option<bool>>,
     /// Similarity Threshold to inject formula candidates no matter which score/rank they have or which filter settings are applied.  If the threshold is >= 0, formula candidates with a reference spectrum similarity above the threshold will be injected.
-    #[serde(rename = "minScoreToInjectSpecLibMatch", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "minScoreToInjectSpecLibMatch", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub min_score_to_inject_spec_lib_match: Option<Option<f64>>,
     /// Matching peaks threshold to inject formula candidates no matter which score they have or which filter is applied.
     #[serde(rename = "minPeaksToInjectSpecLibMatch", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]

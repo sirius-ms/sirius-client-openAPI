@@ -26,7 +26,7 @@ pub struct BasicSpectrum {
     #[serde(rename = "instrument", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub instrument: Option<Option<String>>,
     /// Precursor m/z of the MS/MS spectrum  Null for spectra where precursor m/z is not applicable
-    #[serde(rename = "precursorMz", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "precursorMz", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub precursor_mz: Option<Option<f64>>,
     /// Scan number of the spectrum.  Might be null for artificial spectra with no scan number (e.g. Simulated Isotope patterns or merged spectra)
     #[serde(rename = "scanNumber", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
@@ -40,19 +40,19 @@ pub struct BasicSpectrum {
     #[serde(rename = "peaks")]
     pub peaks: Vec<models::SimplePeak>,
     /// Factor to convert relative intensities to absolute intensities.  Might be null or 1 for spectra where absolute intensities are not available (e.g. artificial or merged spectra)  <p>  DEPRECATED: Spectra are always returned with raw intensities.  Use provided normalization factors to normalize on the fly.
-    #[serde(rename = "absIntensityFactor", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "absIntensityFactor", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub abs_intensity_factor: Option<Option<f64>>,
     /// Factor to convert absolute intensities to MAX norm.
-    #[serde(rename = "maxNormFactor", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "maxNormFactor", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub max_norm_factor: Option<Option<f64>>,
     /// Factor to convert absolute intensities to SUM norm.
-    #[serde(rename = "sumNormFactor", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "sumNormFactor", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub sum_norm_factor: Option<Option<f64>>,
     /// Factor to convert absolute intensities to L2 (Euclidean) norm.
-    #[serde(rename = "l2NormFactor", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "l2NormFactor", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub l2_norm_factor: Option<Option<f64>>,
     /// Factor to convert absolute intensities to normalize intensities by first peak intensity.
-    #[serde(rename = "firstPeakNormFactor", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "firstPeakNormFactor", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub first_peak_norm_factor: Option<Option<f64>>,
 }
 

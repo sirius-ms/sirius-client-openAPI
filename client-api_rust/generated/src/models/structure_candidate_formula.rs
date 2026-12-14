@@ -30,19 +30,19 @@ pub struct StructureCandidateFormula {
     /// List of spectral library matches belonging to the structure candidate  OPTIONAL: needs to be added by parameter
     #[serde(rename = "spectralLibraryMatches", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub spectral_library_matches: Option<Option<Vec<models::SpectralLibraryMatch>>>,
-    #[serde(rename = "xlogP", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "xlogP", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub xlog_p: Option<Option<f64>>,
     /// The overall rank of this candidate among all candidates of this feature.
     #[serde(rename = "rank", skip_serializing_if = "Option::is_none")]
     pub rank: Option<i32>,
     /// CSI:FingerID score of the fingerprint of this compound to the predicted fingerprint of CSI:FingerID  This is the score used for ranking structure candidates
-    #[serde(rename = "csiScore", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "csiScore", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub csi_score: Option<f64>,
     /// Tanimoto similarity of the fingerprint of this compound to the predicted fingerprint of CSI:FingerID
-    #[serde(rename = "tanimotoSimilarity", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "tanimotoSimilarity", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub tanimoto_similarity: Option<Option<f64>>,
     /// Maximum Common Edge Subgraph (MCES) distance to the top scoring hit (CSI:FingerID) in a candidate list.
-    #[serde(rename = "mcesDistToTopHit", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "mcesDistToTopHit", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub mces_dist_to_top_hit: Option<Option<f64>>,
     #[serde(rename = "fingerprint", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<Option<Box<models::BinaryFingerprint>>>,

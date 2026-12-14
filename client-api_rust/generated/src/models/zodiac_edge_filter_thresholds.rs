@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ZodiacEdgeFilterThresholds {
-    #[serde(rename = "thresholdFilter", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "thresholdFilter", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub threshold_filter: Option<f64>,
     #[serde(rename = "minLocalCandidates", skip_serializing_if = "Option::is_none")]
     pub min_local_candidates: Option<i32>,

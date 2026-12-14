@@ -139,12 +139,18 @@ These two files are written by hand. Everything in `generated/` except `generate
 
 ## Testing
 
-The [integration test](generated/tests/sirius_integration.rs) needs `SIRIUS_USER` and `SIRIUS_PW`.
-It attaches to `localhost:$SIRIUS_PORT` if set, otherwise it starts SIRIUS from `SIRIUS_EXE` or `PATH` and shuts it down afterwards:
+The [tests](generated/tests/) mirror the Python and R test suites, one file per API (`projects_api.rs`, `features_api.rs`, ...), plus:
+- [`api_client.rs`](generated/tests/api_client.rs): request serialization, response and error handling against a local fake server; needs no SIRIUS
+- [`acceptance.rs`](generated/tests/acceptance.rs): a short formula identification run
+- [`sirius_integration.rs`](generated/tests/sirius_integration.rs): an end-to-end run, which starts SIRIUS from `SIRIUS_EXE` or `PATH` itself unless `SIRIUS_PORT` is set
+
+The per-API tests attach to a running SIRIUS on `localhost:$SIRIUS_PORT` (default 8080) and log in with `SIRIUS_USER` and `SIRIUS_PW` if it is not logged in yet.
+The features and projects tests need the [tomato example project](https://github.com/sirius-ms/sirius-client-openAPI/releases/download/tomato_small_projectspace/tomato_small.sirius) in `.updater/clientTests/Data` (it is stored in Git LFS), or its location in `TOMATO_SMALL_SIRIUS`; they work on a copy of it in the temporary directory `sirius-rust-tests`.
 
 ```shell
 cd client-api_rust/generated
-SIRIUS_USER=... SIRIUS_PW=... cargo test -- --nocapture
+cargo test --test api_client
+SIRIUS_PORT=8080 SIRIUS_USER=... SIRIUS_PW=... cargo test -- --nocapture
 ```
 
 ## Documentation for API Endpoints

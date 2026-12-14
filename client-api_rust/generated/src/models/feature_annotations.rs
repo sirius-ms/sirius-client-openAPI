@@ -21,10 +21,10 @@ pub struct FeatureAnnotations {
     #[serde(rename = "compoundClassAnnotation", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub compound_class_annotation: Option<Option<Box<models::CompoundClasses>>>,
     /// Confidence Score that represents the confidence whether the top hit is correct.
-    #[serde(rename = "confidenceExactMatch", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "confidenceExactMatch", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub confidence_exact_match: Option<Option<f64>>,
     /// Confidence Score that represents the confidence whether the top hit or a very similar hit (estimated by MCES distance) is correct.
-    #[serde(rename = "confidenceApproxMatch", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "confidenceApproxMatch", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub confidence_approx_match: Option<Option<f64>>,
     #[serde(rename = "expansiveSearchState", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub expansive_search_state: Option<Option<models::ConfidenceMode>>,

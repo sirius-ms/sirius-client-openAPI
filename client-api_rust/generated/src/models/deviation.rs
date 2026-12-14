@@ -13,9 +13,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Deviation {
-    #[serde(rename = "ppm", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "ppm", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub ppm: Option<f64>,
-    #[serde(rename = "absolute", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "absolute", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub absolute: Option<f64>,
 }
 

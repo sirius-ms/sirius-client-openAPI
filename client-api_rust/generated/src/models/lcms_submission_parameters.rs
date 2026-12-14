@@ -23,17 +23,17 @@ pub struct LcmsSubmissionParameters {
     #[serde(rename = "alignLCMSRuns", skip_serializing_if = "Option::is_none")]
     pub align_lcms_runs: Option<bool>,
     /// Noise level under which all peaks are considered to be likely noise. A peak has to be at least 3x noise level  to be picked as feature. Peaks with MS/MS are still picked even though they might be below noise level.  If not specified, the noise intensity is detected automatically from the data. We recommend NOT specifying  this parameter, as the automated detection is usually sufficient.
-    #[serde(rename = "noiseIntensity", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "noiseIntensity", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub noise_intensity: Option<f64>,
     #[serde(rename = "traceMaxMassDeviation", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub trace_max_mass_deviation: Option<Option<Box<models::Deviation>>>,
     #[serde(rename = "alignMaxMassDeviation", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub align_max_mass_deviation: Option<Option<Box<models::Deviation>>>,
     /// Maximum allowed retention time error in seconds for aligning features. If not specified, this parameter is estimated from the data.
-    #[serde(rename = "alignMaxRetentionTimeDeviation", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "alignMaxRetentionTimeDeviation", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub align_max_retention_time_deviation: Option<f64>,
     /// Minimum ratio between peak height and noise intensity for detecting features. By default, this value is 3. Features with good MS/MS are always picked independent of their intensity. For picking very low intensity features we recommend a min-snr of 2, but this will increase runtime and storage requirements
-    #[serde(rename = "minSNR", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "minSNR", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub min_snr: Option<f64>,
 }
 

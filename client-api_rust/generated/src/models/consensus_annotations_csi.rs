@@ -18,10 +18,10 @@ pub struct ConsensusAnnotationsCsi {
     #[serde(rename = "csiFingerIdStructure", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub csi_finger_id_structure: Option<Option<Box<models::StructureCandidate>>>,
     /// Confidence value that represents the certainty that reported consensus structure is exactly the measured one  If multiple features support this consensus structure the maximum confidence is reported
-    #[serde(rename = "confidenceExactMatch", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "confidenceExactMatch", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub confidence_exact_match: Option<Option<f64>>,
     /// Confidence value that represents the certainty that the exact consensus structure or a very similar  structure (e.g. measured by Maximum Common Edge Subgraph Distance) is the measured one.  If multiple features support this consensus structure the maximum confidence is reported
-    #[serde(rename = "confidenceApproxMatch", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "confidenceApproxMatch", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub confidence_approx_match: Option<Option<f64>>,
     /// Molecular formula of the consensus annotation  Might be null if no consensus formula is available.
     #[serde(rename = "molecularFormula", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]

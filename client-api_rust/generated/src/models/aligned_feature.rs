@@ -27,7 +27,7 @@ pub struct AlignedFeature {
     #[serde(rename = "externalFeatureId", skip_serializing_if = "Option::is_none")]
     pub external_feature_id: Option<String>,
     /// Mass-to-charge ratio (m/z) of the precursor ion of the feature.
-    #[serde(rename = "ionMass", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "ionMass", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub ion_mass: Option<f64>,
     /// Ion mode (charge) the feature has been measured in.
     #[serde(rename = "charge")]
@@ -36,13 +36,13 @@ pub struct AlignedFeature {
     #[serde(rename = "detectedAdducts")]
     pub detected_adducts: Vec<String>,
     /// Start of the retention time range the feature was detected in, in seconds.
-    #[serde(rename = "rtStartSeconds", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rtStartSeconds", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub rt_start_seconds: Option<Option<f64>>,
     /// End of the retention time range the feature was detected in, in seconds.
-    #[serde(rename = "rtEndSeconds", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rtEndSeconds", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub rt_end_seconds: Option<Option<f64>>,
     /// Retention time of the intensity apex of the feature, in seconds.
-    #[serde(rename = "rtApexSeconds", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rtApexSeconds", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub rt_apex_seconds: Option<Option<f64>>,
     #[serde(rename = "quality", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub quality: Option<Option<models::DataQuality>>,

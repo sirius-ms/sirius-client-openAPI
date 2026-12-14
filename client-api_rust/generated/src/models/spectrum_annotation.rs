@@ -20,13 +20,13 @@ pub struct SpectrumAnnotation {
     #[serde(rename = "adduct", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub adduct: Option<Option<String>>,
     /// Exact mass based on the annotated molecular formula and ionization
-    #[serde(rename = "exactMass", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "exactMass", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub exact_mass: Option<Option<f64>>,
     /// Absolute mass deviation of the exact mass to the precursor mass (precursorMz) of this spectrum in mDa
-    #[serde(rename = "massDeviationMz", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "massDeviationMz", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub mass_deviation_mz: Option<Option<f64>>,
     /// Relative mass deviation of the exact mass to the precursor mass (precursorMz) of this spectrum in ppm
-    #[serde(rename = "massDeviationPpm", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "massDeviationPpm", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub mass_deviation_ppm: Option<Option<f64>>,
     /// EXPERIMENTAL: This field is experimental and may be changed (or even removed) without notice until it is declared stable.  <p>  Smiles of the structure candidate used to derive substructure peak annotations via epimetheus insilico fragmentation  Substructure highlighting (bond and atom indices) refer to this specific SMILES.  If you standardize or canonicalize this SMILES in any way the indices of substructure highlighting might  not match correctly anymore.  <p>  Null if substructure annotation not available or not requested.
     #[serde(rename = "structureAnnotationSmiles", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
@@ -38,7 +38,7 @@ pub struct SpectrumAnnotation {
     #[serde(rename = "structureAnnotationSvg", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub structure_annotation_svg: Option<Option<String>>,
     /// EXPERIMENTAL: This field is experimental and may be changed (or even removed) without notice until it is declared stable.  <p>  Overall score of all substructure annotations computed for this structure candidate (structureAnnotationSmiles)  <p>  Null if substructure annotation not available or not requested.
-    #[serde(rename = "structureAnnotationScore", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "structureAnnotationScore", default, with = "crate::non_finite::double_option", skip_serializing_if = "Option::is_none")]
     pub structure_annotation_score: Option<Option<f64>>,
 }
 

@@ -10,6 +10,7 @@ pub mod apis;
 pub mod models;
 
 // SDK
+pub mod non_finite;
 pub mod sirius_api;
 pub mod sirius_sdk;
 pub use apis::Api;
