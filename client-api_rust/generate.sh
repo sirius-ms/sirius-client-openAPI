@@ -44,3 +44,16 @@ perl -pi -e 's/^(async-trait = .*)$/$1\ntokio = { version = "^1.46.0", features 
 grep -q '^tokio = ' "$out/Cargo.toml"
 # Integration tests in generated/tests (kept across regeneration) run on the tokio test runtime
 printf '\n[dev-dependencies]\ntokio = { version = "^1.46.0", features = ["macros", "rt-multi-thread"] }\n' >> "$out/Cargo.toml"
+
+# Package metadata: the generator writes its own authors, the spec's description and "Unlicense"
+perl -0777 -pi -e '
+  s/^authors = .*\n//m;
+  s/^description = .*$/description = "Client for the SIRIUS REST API: generated endpoint bindings plus SiriusSdk to start, attach to and shut down a local SIRIUS"/m;
+  s/^# Override this license.*\n//m;
+  s{^license = .*$}{license = "Apache-2.0"\nrepository = "https://github.com/sirius-ms/sirius-client-openAPI"\nhomepage = "https://v6.docs.sirius-ms.io/"\nkeywords = ["sirius", "mass-spectrometry", "metabolomics", "openapi"]}m;
+' "$out/Cargo.toml"
+if grep -nE '^authors|Unlicense|OpenAPI Generator' "$out/Cargo.toml" || ! grep -q '^license = "Apache-2.0"' "$out/Cargo.toml"; then
+  echo "Cargo.toml metadata patch no longer matches the generator output" >&2
+  exit 1
+fi
+cp client-api_rust/LICENSE.txt "$out/LICENSE.txt"

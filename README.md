@@ -11,7 +11,7 @@
 
 # sirius-client-openAPI
 
-Maintained and prebuild [OpenAPI](https://www.openapis.org/) based SIRIUS SDKs for different programming languages such as R, Python and Java.
+Maintained and prebuild [OpenAPI](https://www.openapis.org/) based SIRIUS SDKs for different programming languages such as R, Python, Rust and Java.
 SDKs for other languages can be created using [OpenAPI Generator](https://openapi-generator.tech/).
 If you are interested in contributing, please have a look at our [contribution guidelines](CONTRIBUTING.md).
 
@@ -25,6 +25,8 @@ For more information about SIRIUS itself, see the [SIRIUS repository](https://gi
 #### [**R**](client-api_r)
   - For installation from this repository see [here](client-api_r#getting-rsirius)
   - For installation via **conda** (conda-forge) see [here](https://anaconda.org/conda-forge/r-sirius-ms) 
+#### [**Rust**](client-api_rust)
+  - For installation as a **cargo** git dependency see [here](client-api_rust#installation--usage)
 #### [**Java**](https://github.com/sirius-ms/sirius/tree/stable/sirius-sdk)
 The java SDK is part of the [SIRIUS project](https://github.com/sirius-ms/sirius) and will be updated with every SIRIUS release. Further instruction can be found [here](https://github.com/sirius-ms/sirius/tree/stable/sirius-sdk/README.md).
 
@@ -34,7 +36,7 @@ The client library versions are combinations of the **API version** and the **SI
 
 ## Testing
 
-Testing is automated in [PythonTest](.github/workflows/PythonTest.yml) and [RTest](.github/workflows/RTest.yml). For local testing we recommend following these approaches (refer also to [our contribution guidelines](CONTRIBUTING.md#testing-and-integration)). 
+Testing is automated in [PythonTest](.github/workflows/PythonTest.yml), [RTest](.github/workflows/RTest.yml) and [RustTest](.github/workflows/RustTest.yml). For local testing we recommend following these approaches (refer also to [our contribution guidelines](CONTRIBUTING.md#testing-and-integration)). 
 
 Note that our tests always assume the REST service running on port 8080 and that we start SIRIUS manually on this port. This is mainly due to GitHub runners having special layouts of e.g. file hierarchy. Automatic detection of port and PID by the `SiriusSDK` classes is tested in the conda-forge build process for Windows, macOS and Linux. If you make use of this, you need to remove the hardcoded port from the tests. 
 

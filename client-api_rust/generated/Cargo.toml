@@ -1,10 +1,11 @@
 [package]
 name = "sirius-client"
 version = "6.5.4"
-authors = ["OpenAPI Generator team and contributors"]
-description = "REST API that provides the full functionality of SIRIUS and its web services as background service. It is intended as entry-point for scripting languages and software integration SDKs.This API is exposed by SIRIUS 6"
-# Override this license by providing a License Object in the OpenAPI.
-license = "Unlicense"
+description = "Client for the SIRIUS REST API: generated endpoint bindings plus SiriusSdk to start, attach to and shut down a local SIRIUS"
+license = "Apache-2.0"
+repository = "https://github.com/sirius-ms/sirius-client-openAPI"
+homepage = "https://v6.docs.sirius-ms.io/"
+keywords = ["sirius", "mass-spectrometry", "metabolomics", "openapi"]
 edition = "2021"
 
 [dependencies]
