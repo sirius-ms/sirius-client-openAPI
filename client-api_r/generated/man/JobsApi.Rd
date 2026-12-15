@@ -286,6 +286,8 @@ dput(result)
 \item \href{#method-JobsApi-StartJobWithHttpInfo}{\code{JobsApi$StartJobWithHttpInfo()}}
 \item \href{#method-JobsApi-StartJobFromConfig}{\code{JobsApi$StartJobFromConfig()}}
 \item \href{#method-JobsApi-StartJobFromConfigWithHttpInfo}{\code{JobsApi$StartJobFromConfigWithHttpInfo()}}
+\item \href{#method-JobsApi-GetJobsPaged}{\code{JobsApi$GetJobsPaged()}}
+\item \href{#method-JobsApi-GetJobsPagedWithHttpInfo}{\code{JobsApi$GetJobsPagedWithHttpInfo()}}
 \item \href{#method-JobsApi-clone}{\code{JobsApi$clone()}}
 }
 }
@@ -1227,6 +1229,40 @@ Start computation for given compounds and with parameters from a stored job-conf
 \subsection{Returns}{
 API response (Job) with additional information such as HTTP status code, headers
 }
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-JobsApi-GetJobsPaged"></a>}}
+\if{latex}{\out{\hypertarget{method-JobsApi-GetJobsPaged}{}}}
+\subsection{Method \code{GetJobsPaged()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{JobsApi$GetJobsPaged(
+  project_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-JobsApi-GetJobsPagedWithHttpInfo"></a>}}
+\if{latex}{\out{\hypertarget{method-JobsApi-GetJobsPagedWithHttpInfo}{}}}
+\subsection{Method \code{GetJobsPagedWithHttpInfo()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{JobsApi$GetJobsPagedWithHttpInfo(
+  project_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
 }
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-JobsApi-clone"></a>}}
