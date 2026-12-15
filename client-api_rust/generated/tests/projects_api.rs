@@ -20,7 +20,7 @@ async fn with_project(test: impl AsyncFnOnce(&SiriusApi, &str)) {
 /// Runs `test` with the tomato example project opened as `TOMATO_ID`.
 async fn with_tomato(test: impl AsyncFnOnce(&SiriusApi, &str)) {
     let api = connect().await;
-    let _ = api.projects_api().close_project(TOMATO_ID, None).await;
+    let _ = api.projects_api().close_project(TOMATO_ID, None, None).await;
     let info = api
         .projects_api()
         .open_project(TOMATO_ID, Some(path_str(tomato())), None)
@@ -45,7 +45,7 @@ async fn close_project() {
         let closed = guarded(
             async {
                 let before = api.projects_api().get_projects().await.expect("projects").len();
-                api.projects_api().close_project(project_id, None).await.expect("close project");
+                api.projects_api().close_project(project_id, None, None).await.expect("close project");
                 let after = api.projects_api().get_projects().await.expect("projects").len();
                 assert_eq!(before, after + 1);
             },
