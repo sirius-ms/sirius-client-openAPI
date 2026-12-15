@@ -256,6 +256,12 @@
      "required": false,
      "type": "Option<bool>"
     },
+    "intensity": {
+     "alias": "intensity",
+     "name": "intensity",
+     "required": false,
+     "type": "Option<Option<Box<models::Intensity>>>"
+    },
     "ion_mass": {
      "alias": "ionMass",
      "name": "ion_mass",
@@ -357,6 +363,7 @@
    ],
    "enum_members": {
     "ComputedTools": "computedTools",
+    "Intensities": "intensities",
     "MsData": "msData",
     "None": "none",
     "Qualities": "qualities",
@@ -5910,6 +5917,52 @@
     "unstable": false
    }
   },
+  "Intensity": {
+   "bases": [
+    "struct"
+   ],
+   "enum_members": {},
+   "fields": {
+    "apex": {
+     "alias": "apex",
+     "name": "apex",
+     "required": false,
+     "type": "Option<Option<f64>>"
+    },
+    "apex_percent": {
+     "alias": "apexPercent",
+     "name": "apex_percent",
+     "required": false,
+     "type": "Option<Option<f64>>"
+    },
+    "auc": {
+     "alias": "auc",
+     "name": "auc",
+     "required": false,
+     "type": "Option<Option<f64>>"
+    },
+    "auc_percent": {
+     "alias": "aucPercent",
+     "name": "auc_percent",
+     "required": false,
+     "type": "Option<Option<f64>>"
+    }
+   },
+   "kind": "model",
+   "methods": {
+    "new": {
+     "origin": null,
+     "params": [],
+     "returns": "Intensity"
+    }
+   },
+   "origin": {
+    "name": "Intensity",
+    "orphan": false,
+    "type": "schema",
+    "unstable": false
+   }
+  },
   "IsLoggedInError": {
    "bases": [
     "enum"
@@ -7985,6 +8038,12 @@
    ],
    "enum_members": {},
    "fields": {
+    "compaction_recommended": {
+     "alias": "compactionRecommended",
+     "name": "compaction_recommended",
+     "required": false,
+     "type": "Option<Option<bool>>"
+    },
     "compatible": {
      "alias": "compatible",
      "name": "compatible",
@@ -8144,6 +8203,12 @@
       {
        "kind": "positional",
        "name": "compact",
+       "required": true,
+       "type": "Option<bool>"
+      },
+      {
+       "kind": "positional",
+       "name": "compact_full",
        "required": true,
        "type": "Option<bool>"
       }
@@ -11428,7 +11493,7 @@
  "meta": {
   "api_version": "3.2",
   "generator_version": "7.27.0",
-  "package_version": "6.5.4"
+  "package_version": "6.6.4"
  },
  "snapshot_version": 1
 }
