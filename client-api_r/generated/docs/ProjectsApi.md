@@ -70,7 +70,7 @@ No authorization required
 | **400** | The request body or a parameter is malformed or violates a constraint. |  -  |
 
 # **CloseProject**
-> CloseProject(project_id, compact = FALSE)
+> CloseProject(project_id, compact = FALSE, compact_full = FALSE)
 
 Close project-space and remove it from the application
 
@@ -85,9 +85,10 @@ library(RSirius)
 # prepare function argument(s)
 var_project_id <- "project_id_example" # character | unique name/identifier of the project-space to be closed.
 var_compact <- FALSE # character | if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version. (Optional)
+var_compact_full <- FALSE # character | if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact. (Optional)
 
 api_instance <- rsirius_api$new()
-api_instance$projects_api$CloseProject(var_project_id, compact = var_compact)
+api_instance$projects_api$CloseProject(var_project_id, compact = var_compact, compact_full = var_compact_full)
 ```
 
 ### Parameters
@@ -96,6 +97,7 @@ Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **project_id** | **character**| unique name/identifier of the project-space to be closed. | 
  **compact** | **character**| if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version. | [optional] [default to FALSE]
+ **compact_full** | **character**| if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact. | [optional] [default to FALSE]
 
 ### Return type
 

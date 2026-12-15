@@ -9,6 +9,7 @@ Name | Type | Description | Notes
 **name** | Option<**String**> | Informative, human-readable name of the feature. | [optional]
 **external_feature_id** | Option<**String**> | Externally provided FeatureId (e.g. by some preprocessing tool).  This FeatureId is NOT used by SIRIUS but is stored to ease mapping information back to the source. | [optional]
 **ion_mass** | Option<**f64**> | Mass-to-charge ratio (m/z) of the precursor ion of the feature. | [optional]
+**intensity** | Option<[**models::Intensity**](Intensity.md)> |  | [optional]
 **charge** | **i32** | Ion mode (charge) the feature has been measured in. | 
 **detected_adducts** | **HashSet<String>** | Adducts that have been detected for the feature during preprocessing.  Never empty: if no adduct could be detected, the unknown ion type matching the feature's  charge ([M+?]+ or [M+?]-) is reported instead, so every feature is filterable by adduct. | 
 **rt_start_seconds** | Option<**f64**> | Start of the retention time range the feature was detected in, in seconds. | [optional]

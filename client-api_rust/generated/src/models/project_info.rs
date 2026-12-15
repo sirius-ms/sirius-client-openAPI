@@ -36,6 +36,9 @@ pub struct ProjectInfo {
     /// Size in bytes this project consumes on disk. If NULL, information has not been requested (See OptField 'sizeInformation').
     #[serde(rename = "numOfBytes", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub num_of_bytes: Option<Option<i64>>,
+    /// Whether compacting this project would reclaim markedly more space than an ordinary compaction does, so  that it is worth offering. What makes it worthwhile varies - a project written in an older, space-wasting  storage format, or a large amount of data removed from it.  If NULL, the information has not been requested (See OptField 'sizeInformation').
+    #[serde(rename = "compactionRecommended", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    pub compaction_recommended: Option<Option<bool>>,
     /// Set of all detected adducts available in this project.
     #[serde(rename = "detectedAdducts", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     pub detected_adducts: Option<Option<Vec<String>>>,
@@ -52,6 +55,7 @@ impl ProjectInfo {
             num_of_features: None,
             num_of_compounds: None,
             num_of_bytes: None,
+            compaction_recommended: None,
             detected_adducts: None,
         }
     }

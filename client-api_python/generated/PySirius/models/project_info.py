@@ -33,8 +33,9 @@ class ProjectInfo(BaseModel):
     num_of_features: Optional[StrictInt] = Field(default=None, description="Number of features (aligned over runs) in this project. If NULL, information has not been requested (See OptField 'sizeInformation').", alias="numOfFeatures")
     num_of_compounds: Optional[StrictInt] = Field(default=None, description="Number of compounds (group of ion identities) in this project. If NULL, information has not been requested (See OptField 'sizeInformation') or might be unavailable for this project type.", alias="numOfCompounds")
     num_of_bytes: Optional[StrictInt] = Field(default=None, description="Size in bytes this project consumes on disk. If NULL, information has not been requested (See OptField 'sizeInformation').", alias="numOfBytes")
+    compaction_recommended: Optional[StrictBool] = Field(default=None, description="Whether compacting this project would reclaim markedly more space than an ordinary compaction does, so  that it is worth offering. What makes it worthwhile varies - a project written in an older, space-wasting  storage format, or a large amount of data removed from it.  If NULL, the information has not been requested (See OptField 'sizeInformation').", alias="compactionRecommended")
     detected_adducts: Optional[List[Optional[StrictStr]]] = Field(default=None, description="Set of all detected adducts available in this project.", alias="detectedAdducts")
-    __properties: ClassVar[List[str]] = ["projectId", "location", "description", "type", "compatible", "numOfFeatures", "numOfCompounds", "numOfBytes", "detectedAdducts"]
+    __properties: ClassVar[List[str]] = ["projectId", "location", "description", "type", "compatible", "numOfFeatures", "numOfCompounds", "numOfBytes", "compactionRecommended", "detectedAdducts"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -105,6 +106,11 @@ class ProjectInfo(BaseModel):
         if self.num_of_bytes is None and "num_of_bytes" in self.model_fields_set:
             _dict['numOfBytes'] = None
 
+        # set to None if compaction_recommended (nullable) is None
+        # and model_fields_set contains the field
+        if self.compaction_recommended is None and "compaction_recommended" in self.model_fields_set:
+            _dict['compactionRecommended'] = None
+
         # set to None if detected_adducts (nullable) is None
         # and model_fields_set contains the field
         if self.detected_adducts is None and "detected_adducts" in self.model_fields_set:
@@ -130,6 +136,7 @@ class ProjectInfo(BaseModel):
             "numOfFeatures": obj.get("numOfFeatures"),
             "numOfCompounds": obj.get("numOfCompounds"),
             "numOfBytes": obj.get("numOfBytes"),
+            "compactionRecommended": obj.get("compactionRecommended"),
             "detectedAdducts": obj.get("detectedAdducts")
         })
         return _obj

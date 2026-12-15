@@ -447,6 +447,12 @@
      "required": false,
      "type": null
     },
+    "intensity": {
+     "alias": "intensity",
+     "name": "intensity",
+     "required": false,
+     "type": null
+    },
     "ionMass": {
      "alias": "ionMass",
      "name": "ionMass",
@@ -576,6 +582,11 @@
       {
        "kind": "positional",
        "name": "ionMass",
+       "required": false
+      },
+      {
+       "kind": "positional",
+       "name": "intensity",
        "required": false
       },
       {
@@ -11140,6 +11151,145 @@
    },
    "origin": null
   },
+  "Intensity": {
+   "bases": [
+    "R6Class"
+   ],
+   "enum_members": {},
+   "fields": {
+    "apex": {
+     "alias": "apex",
+     "name": "apex",
+     "required": false,
+     "type": null
+    },
+    "apexPercent": {
+     "alias": "apexPercent",
+     "name": "apexPercent",
+     "required": false,
+     "type": null
+    },
+    "auc": {
+     "alias": "auc",
+     "name": "auc",
+     "required": false,
+     "type": null
+    },
+    "aucPercent": {
+     "alias": "aucPercent",
+     "name": "aucPercent",
+     "required": false,
+     "type": null
+    }
+   },
+   "kind": "model",
+   "methods": {
+    "fromJSON": {
+     "origin": null,
+     "params": [
+      {
+       "kind": "positional",
+       "name": "input_json",
+       "required": true
+      }
+     ]
+    },
+    "fromJSONString": {
+     "origin": null,
+     "params": [
+      {
+       "kind": "positional",
+       "name": "input_json",
+       "required": true
+      }
+     ]
+    },
+    "getInvalidFields": {
+     "origin": null,
+     "params": []
+    },
+    "initialize": {
+     "origin": null,
+     "params": [
+      {
+       "kind": "positional",
+       "name": "apex",
+       "required": false
+      },
+      {
+       "kind": "positional",
+       "name": "auc",
+       "required": false
+      },
+      {
+       "kind": "positional",
+       "name": "apexPercent",
+       "required": false
+      },
+      {
+       "kind": "positional",
+       "name": "aucPercent",
+       "required": false
+      },
+      {
+       "kind": "positional",
+       "name": "...",
+       "required": false
+      }
+     ]
+    },
+    "isValid": {
+     "origin": null,
+     "params": []
+    },
+    "print": {
+     "origin": null,
+     "params": []
+    },
+    "toJSON": {
+     "origin": null,
+     "params": []
+    },
+    "toJSONString": {
+     "origin": null,
+     "params": [
+      {
+       "kind": "positional",
+       "name": "...",
+       "required": false
+      }
+     ]
+    },
+    "toList": {
+     "origin": null,
+     "params": []
+    },
+    "toSimpleType": {
+     "origin": null,
+     "params": []
+    },
+    "toString": {
+     "origin": null,
+     "params": []
+    },
+    "validateJSON": {
+     "origin": null,
+     "params": [
+      {
+       "kind": "positional",
+       "name": "input",
+       "required": true
+      }
+     ]
+    }
+   },
+   "origin": {
+    "name": "Intensity",
+    "orphan": false,
+    "type": "schema",
+    "unstable": false
+   }
+  },
   "IsotopePatternAnnotation": {
    "bases": [
     "R6Class"
@@ -16222,6 +16372,12 @@
    ],
    "enum_members": {},
    "fields": {
+    "compactionRecommended": {
+     "alias": "compactionRecommended",
+     "name": "compactionRecommended",
+     "required": false,
+     "type": null
+    },
     "compatible": {
      "alias": "compatible",
      "name": "compatible",
@@ -16344,6 +16500,11 @@
       {
        "kind": "positional",
        "name": "numOfBytes",
+       "required": false
+      },
+      {
+       "kind": "positional",
+       "name": "compactionRecommended",
        "required": false
       },
       {
@@ -16495,6 +16656,11 @@
       },
       {
        "kind": "positional",
+       "name": "compact_full",
+       "required": false
+      },
+      {
+       "kind": "positional",
        "name": "...",
        "required": false
       }
@@ -16516,6 +16682,11 @@
       {
        "kind": "positional",
        "name": "compact",
+       "required": false
+      },
+      {
+       "kind": "positional",
+       "name": "compact_full",
        "required": false
       },
       {
@@ -23570,6 +23741,7 @@
   "ImportResult",
   "Info",
   "InfoApi",
+  "Intensity",
   "IsotopePatternAnnotation",
   "Job",
   "JobProgress",
@@ -23641,7 +23813,7 @@
  "meta": {
   "api_version": "3.2",
   "generator_version": "7.10.0",
-  "package_version": "6.5.4"
+  "package_version": "6.6.4"
  },
  "snapshot_version": 1
 }

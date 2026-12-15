@@ -20,6 +20,7 @@ from typing import Any, ClassVar, Dict, List, Optional
 from PySirius.models.computed_subtools import ComputedSubtools
 from PySirius.models.data_quality import DataQuality
 from PySirius.models.feature_annotations import FeatureAnnotations
+from PySirius.models.intensity import Intensity
 from PySirius.models.ms_data import MsData
 from PySirius.models.tag import Tag
 from typing import Optional, Set
@@ -34,6 +35,7 @@ class AlignedFeature(BaseModel):
     name: Optional[StrictStr] = Field(default=None, description="Informative, human-readable name of the feature.")
     external_feature_id: Optional[StrictStr] = Field(default=None, description="Externally provided FeatureId (e.g. by some preprocessing tool).  This FeatureId is NOT used by SIRIUS but is stored to ease mapping information back to the source.", alias="externalFeatureId")
     ion_mass: Optional[float] = Field(default=None, description="Mass-to-charge ratio (m/z) of the precursor ion of the feature.", alias="ionMass")
+    intensity: Optional[Intensity] = None
     charge: StrictInt = Field(description="Ion mode (charge) the feature has been measured in.")
     detected_adducts: List[StrictStr] = Field(description="Adducts that have been detected for the feature during preprocessing.  Never empty: if no adduct could be detected, the unknown ion type matching the feature's  charge ([M+?]+ or [M+?]-) is reported instead, so every feature is filterable by adduct.", alias="detectedAdducts")
     rt_start_seconds: Optional[float] = Field(default=None, description="Start of the retention time range the feature was detected in, in seconds.", alias="rtStartSeconds")
@@ -49,7 +51,7 @@ class AlignedFeature(BaseModel):
     computed_tools: Optional[ComputedSubtools] = Field(default=None, alias="computedTools")
     qualities: Optional[Dict[str, Optional[DataQuality]]] = Field(default=None, description="Qualities per top level quality category.")
     tags: Optional[Dict[str, Optional[Tag]]] = Field(default=None, description="Key: tagName, value: tag")
-    __properties: ClassVar[List[str]] = ["alignedFeatureId", "compoundId", "name", "externalFeatureId", "ionMass", "charge", "detectedAdducts", "rtStartSeconds", "rtEndSeconds", "rtApexSeconds", "quality", "hasMs1", "hasMsMs", "msData", "topAnnotations", "topAnnotationsDeNovo", "computing", "computedTools", "qualities", "tags"]
+    __properties: ClassVar[List[str]] = ["alignedFeatureId", "compoundId", "name", "externalFeatureId", "ionMass", "intensity", "charge", "detectedAdducts", "rtStartSeconds", "rtEndSeconds", "rtApexSeconds", "quality", "hasMs1", "hasMsMs", "msData", "topAnnotations", "topAnnotationsDeNovo", "computing", "computedTools", "qualities", "tags"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -90,6 +92,9 @@ class AlignedFeature(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of intensity
+        if self.intensity:
+            _dict['intensity'] = self.intensity.to_dict()
         # override the default output from pydantic by calling `to_dict()` of ms_data
         if self.ms_data:
             _dict['msData'] = self.ms_data.to_dict()
@@ -109,6 +114,11 @@ class AlignedFeature(BaseModel):
                 if self.tags[_key_tags]:
                     _field_dict[_key_tags] = self.tags[_key_tags].to_dict()
             _dict['tags'] = _field_dict
+        # set to None if intensity (nullable) is None
+        # and model_fields_set contains the field
+        if self.intensity is None and "intensity" in self.model_fields_set:
+            _dict['intensity'] = None
+
         # set to None if rt_start_seconds (nullable) is None
         # and model_fields_set contains the field
         if self.rt_start_seconds is None and "rt_start_seconds" in self.model_fields_set:
@@ -176,6 +186,7 @@ class AlignedFeature(BaseModel):
             "name": obj.get("name"),
             "externalFeatureId": obj.get("externalFeatureId"),
             "ionMass": obj.get("ionMass"),
+            "intensity": Intensity.from_dict(obj["intensity"]) if obj.get("intensity") is not None else None,
             "charge": obj.get("charge"),
             "detectedAdducts": obj.get("detectedAdducts"),
             "rtStartSeconds": obj.get("rtStartSeconds"),

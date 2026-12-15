@@ -29,7 +29,7 @@ class BioTransformerParameters(BaseModel):
     """ # noqa: E501
     cyp450_mode: Optional[Cyp450Mode] = Field(alias="cyp450Mode")
     p2_mode: Optional[P2Mode] = Field(alias="p2Mode")
-    use_db: Optional[StrictBool] = Field(default=True, description="Specify whether structures should additionally be retrieved from the HMDB database.", alias="useDB")
+    use_db: Optional[StrictBool] = Field(default=False, description="Additionally look up known biotransformations in the online HMDB database (a third-party MySQL server  operated by the BioTransformer authors), instead of relying on rule-based prediction alone.  <p>  WARNING: when enabled, the first block of the InChIKey (the 2D skeleton) of every input structure and  of every predicted intermediate metabolite is sent to that external server over the internet. Do not  enable this for confidential structures. Requires internet access; the lookup fails without it.  Disabled by default.", alias="useDB")
     bio_transformer_sequence_steps: List[BioTransformerSequenceStep] = Field(description="Specify BioTransformerSequenceSteps to be applied to input structures. MultiStep MetabolicTransformations can  only be used as singletons (list size of one).", alias="bioTransformerSequenceSteps")
     __properties: ClassVar[List[str]] = ["cyp450Mode", "p2Mode", "useDB", "bioTransformerSequenceSteps"]
 
@@ -103,7 +103,7 @@ class BioTransformerParameters(BaseModel):
         _obj = cls.model_validate({
             "cyp450Mode": obj.get("cyp450Mode") if obj.get("cyp450Mode") is not None else Cyp450Mode.COMBINED,
             "p2Mode": obj.get("p2Mode") if obj.get("p2Mode") is not None else P2Mode.BT_RULE_BASED,
-            "useDB": obj.get("useDB") if obj.get("useDB") is not None else True,
+            "useDB": obj.get("useDB") if obj.get("useDB") is not None else False,
             "bioTransformerSequenceSteps": [BioTransformerSequenceStep.from_dict(_item) for _item in obj["bioTransformerSequenceSteps"]] if obj.get("bioTransformerSequenceSteps") is not None else None
         })
         return _obj

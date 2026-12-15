@@ -503,7 +503,7 @@ Get features (aligned over runs) in the given project-space.
  by a field name.
  </p>
 
- Searchable fields are the indexed properties of the feature (e.g. <code>ionMass</code>, <code>name</code>,
+ Searchable fields are the indexed properties of the feature (e.g. <code>ionMass</code>, <code>intensityApex</code>, <code>name</code>,
  <code>quality</code>, <code>hasMsMs</code>), its annotations addressed via dot notation
  (e.g. <code>topAnnotations.structureAnnotation.structureName</code>), and project tags prefixed with the
  namespace <code>tags.</code> (e.g. <code>tags.MyTag</code>).

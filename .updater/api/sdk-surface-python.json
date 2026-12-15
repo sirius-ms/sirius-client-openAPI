@@ -441,6 +441,12 @@
      "required": false,
      "type": "Optional[StrictBool]"
     },
+    "intensity": {
+     "alias": "intensity",
+     "name": "intensity",
+     "required": false,
+     "type": "Optional[Intensity]"
+    },
     "ion_mass": {
      "alias": "ionMass",
      "name": "ion_mass",
@@ -557,6 +563,7 @@
    ],
    "enum_members": {
     "COMPUTEDTOOLS": "computedTools",
+    "INTENSITIES": "intensities",
     "MSDATA": "msData",
     "NONE": "none",
     "QUALITIES": "qualities",
@@ -14157,6 +14164,79 @@
     "unstable": false
    }
   },
+  "Intensity": {
+   "bases": [
+    "BaseModel"
+   ],
+   "enum_members": {},
+   "fields": {
+    "apex": {
+     "alias": "apex",
+     "name": "apex",
+     "required": false,
+     "type": "Optional[float]"
+    },
+    "apex_percent": {
+     "alias": "apexPercent",
+     "name": "apex_percent",
+     "required": false,
+     "type": "Optional[float]"
+    },
+    "auc": {
+     "alias": "auc",
+     "name": "auc",
+     "required": false,
+     "type": "Optional[float]"
+    },
+    "auc_percent": {
+     "alias": "aucPercent",
+     "name": "auc_percent",
+     "required": false,
+     "type": "Optional[float]"
+    }
+   },
+   "kind": "model",
+   "methods": {
+    "from_dict": {
+     "origin": null,
+     "params": [
+      {
+       "kind": "positional",
+       "name": "obj",
+       "required": true
+      }
+     ]
+    },
+    "from_json": {
+     "origin": null,
+     "params": [
+      {
+       "kind": "positional",
+       "name": "json_str",
+       "required": true
+      }
+     ]
+    },
+    "to_dict": {
+     "origin": null,
+     "params": []
+    },
+    "to_json": {
+     "origin": null,
+     "params": []
+    },
+    "to_str": {
+     "origin": null,
+     "params": []
+    }
+   },
+   "origin": {
+    "name": "Intensity",
+    "orphan": false,
+    "type": "schema",
+    "unstable": false
+   }
+  },
   "IsotopeMs2Strategy": {
    "bases": [
     "str",
@@ -19702,6 +19782,12 @@
    ],
    "enum_members": {},
    "fields": {
+    "compaction_recommended": {
+     "alias": "compactionRecommended",
+     "name": "compaction_recommended",
+     "required": false,
+     "type": "Optional[StrictBool]"
+    },
     "compatible": {
      "alias": "compatible",
      "name": "compatible",
@@ -20035,6 +20121,11 @@
       },
       {
        "kind": "positional",
+       "name": "compact_full",
+       "required": false
+      },
+      {
+       "kind": "positional",
        "name": "_request_timeout",
        "required": false
       },
@@ -20080,6 +20171,11 @@
       },
       {
        "kind": "positional",
+       "name": "compact_full",
+       "required": false
+      },
+      {
+       "kind": "positional",
        "name": "_request_timeout",
        "required": false
       },
@@ -20121,6 +20217,11 @@
       {
        "kind": "positional",
        "name": "compact",
+       "required": false
+      },
+      {
+       "kind": "positional",
+       "name": "compact_full",
        "required": false
       },
       {
@@ -26952,6 +27053,7 @@
   "Info",
   "InfoApi",
   "InstrumentProfile",
+  "Intensity",
   "IsotopeMs2Strategy",
   "IsotopePatternAnnotation",
   "Job",
@@ -27041,7 +27143,7 @@
  "meta": {
   "api_version": "3.2",
   "generator_version": "7.16.0",
-  "package_version": "6.5.4"
+  "package_version": "6.6.4"
  },
  "snapshot_version": 1
 }

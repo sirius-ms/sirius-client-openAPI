@@ -32,6 +32,7 @@ class AlignedFeatureOptField(str, Enum):
     COMPUTEDTOOLS = 'computedTools'
     QUALITIES = 'qualities'
     TAGS = 'tags'
+    INTENSITIES = 'intensities'
 
     @classmethod
     def from_json(cls, json_str: str) -> Self:
