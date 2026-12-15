@@ -166,7 +166,7 @@ jobs:
           out="${RUNNER_TEMP}/compat"
           mkdir -p "$out"
 
-          for f in api-docs-strings.json api-docs-enums.json sdk-surface-python.json sdk-surface-r.json; do
+          for f in api-docs-strings.json api-docs-enums.json sdk-surface-python.json sdk-surface-r.json sdk-surface-rust.json; do
             git show "HEAD:.updater/api/$f" > "$out/old-$f" 2>/dev/null || : > "$out/old-$f"
           done
 
@@ -177,21 +177,24 @@ jobs:
           fi
           if [ -s "$out/old-api-docs-enums.json" ]; then
             python3 .updater/tools/api_compat_check.py "$out/old-api-docs-enums.json" \
-              .updater/api/api-docs-enums.json --report-only --label "Python / enums" \
+              .updater/api/api-docs-enums.json --report-only --label "Python, Rust / enums" \
               --json "$out/spec-python.json"
           fi
 
           python3 .updater/tools/sdk_symbols.py python -o .updater/api/sdk-surface-python.json
           python3 .updater/tools/sdk_symbols.py r      -o .updater/api/sdk-surface-r.json
+          python3 .updater/tools/sdk_symbols.py rust   -o .updater/api/sdk-surface-rust.json
 
           python3 .updater/tools/sdk_compat_check.py "$out/old-sdk-surface-python.json" \
             .updater/api/sdk-surface-python.json --report-only --json "$out/sdk-python.json"
           python3 .updater/tools/sdk_compat_check.py "$out/old-sdk-surface-r.json" \
             .updater/api/sdk-surface-r.json --report-only --json "$out/sdk-r.json"
+          python3 .updater/tools/sdk_compat_check.py "$out/old-sdk-surface-rust.json" \
+            .updater/api/sdk-surface-rust.json --report-only --json "$out/sdk-rust.json"
 
           run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           python3 .updater/tools/render_compat_report.py -o "$out/compat-report.md" \
-            "$out/spec-r.json" "$out/spec-python.json" "$out/sdk-python.json" "$out/sdk-r.json" \
+            "$out/spec-r.json" "$out/spec-python.json" "$out/sdk-python.json" "$out/sdk-r.json" "$out/sdk-rust.json" \
             --intro "SIRIUS \`$(cat .updater/api/packageVersion.txt)\`, produced by [this update run]($run_url)." \
             --max-bytes 60000 \
             --artifact-hint "The full list is in the \`compat-report\` artifact of [this run]($run_url)."

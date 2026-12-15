@@ -17,6 +17,7 @@ about when something disappears.
 Usage:
     sdk_symbols.py python -o .updater/api/sdk-surface-python.json
     sdk_symbols.py r      -o .updater/api/sdk-surface-r.json
+    sdk_symbols.py rust   -o .updater/api/sdk-surface-rust.json
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ import argparse
 import ast
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -329,12 +331,283 @@ def extract_r(root: str, extra: list[str], spec: dict) -> dict:
     return {"classes": classes, "exports": sorted(set(parsed.get("exports") or []))}
 
 
+# --------------------------------------------------------------------------- rust side
+#
+# Rust has no keyword arguments: every parameter of a generated API method is positional and has to
+# be passed, Option or not. So all Rust parameters are recorded as required - a new optional query
+# parameter in the spec is a new argument every caller has to add, and the check reports it as
+# breaking. Parameter and return types are recorded as well, because a changed type also stops
+# existing calls from compiling.
+
+def _rust_mask(text: str) -> str:
+    """the source with comments and the contents of string and char literals blanked out
+
+    Offsets stay the same, so structure (braces, commas, keywords) can be found in the masked text
+    and attribute values read from the original at the same position.
+    """
+    out = list(text)
+    i, n = 0, len(text)
+
+    def blank(start: int, end: int) -> None:
+        for k in range(start, end):
+            if out[k] != "\n":
+                out[k] = " "
+
+    while i < n:
+        c = text[i]
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            blank(i, end)
+            i = end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            blank(i, end)
+            i = end
+        elif c == "r" and re.match(r'r(#*)"', text[i:i + 10]) and not (text[i - 1:i].isalnum() or text[i - 1:i] == "_"):
+            hashes = re.match(r'r(#*)"', text[i:]).group(1)
+            close = '"' + hashes
+            end = text.find(close, i + 2 + len(hashes))
+            end = n if end < 0 else end
+            blank(i + 2 + len(hashes), end)
+            i = end + len(close)
+        elif c == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            blank(i + 1, j)
+            i = j + 1
+        elif c == "'" and re.match(r"'(\\.[^']*|[^\\'])'", text[i:i + 12]):
+            end = i + re.match(r"'(\\.[^']*|[^\\'])'", text[i:]).end()
+            blank(i + 1, end - 1)
+            i = end
+        else:
+            i += 1
+    return "".join(out)
+
+
+_PAIRS = {"{": "}", "(": ")", "[": "]", "<": ">"}
+
+
+def _rust_close(masked: str, start: int) -> int:
+    """index just past the bracket that closes the one at ``start``"""
+    opening, closing = masked[start], _PAIRS[masked[start]]
+    depth = 0
+    for k in range(start, len(masked)):
+        ch = masked[k]
+        if ch == "-" and masked[k + 1:k + 2] == ">":  # the arrow of a return type is no bracket
+            continue
+        if ch == ">" and opening == "<" and masked[k - 1] == "-":
+            continue
+        if ch == opening:
+            depth += 1
+        elif ch == closing:
+            depth -= 1
+            if depth == 0:
+                return k + 1
+    raise ValueError(f"unbalanced {opening!r} at offset {start}")
+
+
+def _rust_split(masked: str, start: int, end: int) -> list[tuple[int, int]]:
+    """spans of the comma separated parts between start and end, at bracket depth 0"""
+    parts, depth, begin = [], 0, start
+    for k in range(start, end):
+        ch = masked[k]
+        if ch in "([{" or (ch == "<" and masked[k + 1:k + 2] != "="):
+            depth += 1
+        elif ch in ")]}" or (ch == ">" and masked[k - 1] != "-"):
+            depth -= 1
+        elif ch == "," and depth == 0:
+            parts.append((begin, k))
+            begin = k + 1
+    if masked[begin:end].strip():
+        parts.append((begin, end))
+    return parts
+
+
+def _rust_type(text: str) -> str:
+    """a type with lifetimes and whitespace normalized away, so lifetime renames are no change"""
+    text = re.sub(r"'\w+\s*\+?\s*", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\s*([<>(),&:\[\]])\s*", r"\1", text)
+    return text.replace(",", ", ")
+
+
+def _rust_functions(text: str, masked: str, start: int, end: int, public_only: bool) -> dict[str, dict]:
+    """fn name -> {params, returns, body: (start, end) | None} for the fns directly in the span"""
+    out = {}
+    pattern = re.compile(r"(?m)^[ \t]*(pub(?:\([\w ]+\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)")
+    for match in pattern.finditer(masked, start, end):
+        if public_only and not match.group(1):
+            continue
+        k = match.end()
+        if masked[k] == "<":
+            k = _rust_close(masked, k)
+        paren = masked.index("(", k)
+        close = _rust_close(masked, paren)
+        params = []
+        for p_start, p_end in _rust_split(masked, paren + 1, close - 1):
+            param = masked[p_start:p_end].strip()
+            if re.fullmatch(r"&?\s*('\w+\s+)?(mut\s+)?self", param) or ":" not in param:
+                continue
+            name, kind = param.split(":", 1)
+            params.append({"name": name.strip().removeprefix("mut ").strip(), "required": True,
+                           "kind": "positional", "type": _rust_type(kind)})
+        body_or_end = re.compile(r"[{;]").search(masked, close)
+        signature_tail = masked[close:body_or_end.start()]
+        returns = signature_tail.split("->", 1)[1].split(" where ")[0] if "->" in signature_tail else "()"
+        body = None
+        if body_or_end.group() == "{":
+            body = (body_or_end.start(), _rust_close(masked, body_or_end.start()))
+        out[match.group(2)] = {"params": params, "returns": _rust_type(returns), "body": body}
+    return out
+
+
+def _rust_endpoint(text: str, body: tuple[int, int] | None) -> str | None:
+    """"METHOD /path" of a generated request function, read out of its body"""
+    if not body:
+        return None
+    code = text[body[0]:body[1]]
+    path = re.search(r'format!\("\{\}(/[^"]*)"', code)
+    method = re.search(r"reqwest::Method::([A-Z]+)", code)
+    if not (path and method):
+        return None
+    return f"{method.group(1)} {path.group(1)}"
+
+
+def _rust_attribute(text: str, name: str) -> str | None:
+    match = re.search(name + r'\s*=\s*"([^"]*)"', text)
+    return match.group(1) if match else None
+
+
+def extract_rust(root: str, spec: dict) -> dict:
+    ops, schemas = operation_index(spec), schema_index(spec)
+    src = os.path.join(root, "src")
+    files = [(os.path.join(src, "apis", name), "core" if name in ("mod.rs", "configuration.rs") else "api")
+             for name in sorted(os.listdir(os.path.join(src, "apis"))) if name.endswith(".rs")]
+    files += [(os.path.join(src, "models", name), "model")
+              for name in sorted(os.listdir(os.path.join(src, "models")))
+              if name.endswith(".rs") and name != "mod.rs"]
+    files += [(os.path.join(src, name), "handwritten")
+              for name in ("sirius_sdk.rs", "sirius_api.rs", "non_finite.rs")]
+
+    classes: dict[str, dict] = {}
+    endpoints: dict[str, dict[str, str]] = {}  # trait -> fn -> endpoint, from `impl Trait for Client`
+
+    # the generator camel cases acronyms: schema DBLink becomes struct DbLink
+    schema_names = {name.lower(): name for name in schemas}
+
+    def origin_of(name: str) -> dict | None:
+        schema = schema_names.get(name.lower())
+        if schema is None:
+            return None
+        return {"type": "schema", "name": schema, "unstable": schemas[schema]["unstable"],
+                "orphan": schemas[schema]["orphan"]}
+
+    for path, kind in files:
+        if not os.path.exists(path):
+            continue
+        text = open(path, encoding="utf-8").read().replace("\r\n", "\n")
+        masked = _rust_mask(text)
+        module = os.path.splitext(os.path.relpath(path, src))[0].replace(os.sep, "::").removesuffix("::mod")
+
+        for match in re.finditer(r"(?m)^pub (struct|enum|trait) (\w+)", masked):
+            item, name = match.groups()
+            brace = re.compile(r"[{;(]").search(masked, match.end())
+            if brace.group() != "{":
+                body = (brace.start() + 1, _rust_close(masked, brace.start()) - 1) if brace.group() == "(" else None
+            else:
+                body = (brace.start() + 1, _rust_close(masked, brace.start()) - 1)
+            is_error = kind == "api" and item == "enum"
+            cls = classes.setdefault(name, {
+                "kind": ("api" if item == "trait" and kind == "api" else
+                         "error" if is_error else
+                         "core" if kind == "api" else
+                         "enum" if item == "enum" and kind == "model" else
+                         "model" if kind == "model" else kind),
+                "bases": [item], "methods": {}, "fields": {}, "enum_members": {},
+                "origin": origin_of(name) if kind == "model" else None,
+            })
+            if not body:
+                continue
+            if item == "struct" and brace.group() == "{":
+                for f_start, f_end in _rust_split(masked, *body):
+                    part = masked[f_start:f_end]
+                    field = re.search(r"\bpub(?:\([\w ]+\))?\s+(?:r#)?(\w+)\s*:(.*)$", part, re.S)
+                    if not field:
+                        continue
+                    field_type = _rust_type(field.group(2))
+                    cls["fields"][field.group(1)] = {
+                        "name": field.group(1),
+                        "alias": _rust_attribute(text[f_start:f_end], "rename") or field.group(1),
+                        "type": field_type, "required": not field_type.startswith("Option<")}
+            elif item == "enum":
+                for v_start, v_end in _rust_split(masked, *body):
+                    part = re.sub(r"#\[.*?\]", "", masked[v_start:v_end], flags=re.S).strip()
+                    variant = re.match(r"(\w+)", part)
+                    if not variant:
+                        continue
+                    wire = _rust_attribute(text[v_start:v_end], "rename")
+                    cls["enum_members"][variant.group(1)] = wire if wire is not None else _rust_type(part)
+            elif item == "trait":
+                for fn, signature in _rust_functions(text, masked, *body, public_only=False).items():
+                    cls["methods"][fn] = {"params": signature["params"], "returns": signature["returns"],
+                                          "origin": None}
+
+        for match in re.finditer(r"(?m)^impl(?:<[^>{]*>)?\s+(?:([\w:]+)(?:<[^>{]*>)?\s+for\s+)?(\w+)", masked):
+            trait, target = match.groups()
+            brace = masked.index("{", match.end())
+            body = (brace + 1, _rust_close(masked, brace) - 1)
+            if trait:
+                trait = trait.split("::")[-1]
+                for fn, signature in _rust_functions(text, masked, *body, public_only=False).items():
+                    endpoint = _rust_endpoint(text, signature["body"])
+                    if endpoint:
+                        endpoints.setdefault(trait, {})[fn] = endpoint
+                continue
+            if target not in classes:
+                continue
+            for fn, signature in _rust_functions(text, masked, *body, public_only=True).items():
+                classes[target]["methods"][fn] = {"params": signature["params"],
+                                                  "returns": signature["returns"], "origin": None}
+
+        free = _rust_functions(text, masked, 0, len(masked), public_only=True)
+        free = {fn: sig for fn, sig in free.items()
+                if re.search(r"(?m)^pub(?:\([\w ]+\))?\s+(?:async\s+)?fn\s+" + fn + r"\b", masked)}
+        if free:
+            classes[f"mod {module}"] = {
+                "kind": "module", "bases": ["mod"], "fields": {}, "enum_members": {}, "origin": None,
+                "methods": {fn: {"params": sig["params"], "returns": sig["returns"], "origin": None}
+                            for fn, sig in free.items()}}
+
+    for trait, functions in endpoints.items():
+        for fn, endpoint in functions.items():
+            method = (classes.get(trait) or {}).get("methods", {}).get(fn)
+            if method is None:
+                continue
+            op = ops.get(endpoint)
+            method["origin"] = {"type": "operation", "endpoint": endpoint,
+                                "operation_id": op["operation_id"] if op else None,
+                                "unstable": bool(op and op["unstable"])}
+
+    exports: list[str] = []
+    lib = open(os.path.join(src, "lib.rs"), encoding="utf-8").read()
+    for line in re.findall(r"(?m)^pub (?:mod|use) ([^;]+);", lib):
+        line = line.strip()
+        if "{" in line:
+            exports += [name.strip() for name in line.split("{", 1)[1].rstrip("}").split(",") if name.strip()]
+        else:
+            exports.append(line.split("::")[-1].split(" as ")[-1].strip())
+    return {"classes": classes, "exports": sorted(set(exports))}
+
+
 # --------------------------------------------------------------------------- main
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("language", choices=["python", "r"])
+    parser.add_argument("language", choices=["python", "r", "rust"])
     parser.add_argument("-o", "--output", required=True)
     parser.add_argument("--repo-root", default=".")
     parser.add_argument("--spec", help="defaults to the docs the language is generated from")
@@ -350,6 +623,11 @@ def main() -> int:
                  for name in ("pysirius_sdk.py", "pysirius_api.py", "pysirius_helper.py")]
         spec = load(spec_path)
         surface = extract_python(package, extra, spec)
+    elif args.language == "rust":
+        spec_path = args.spec or os.path.join(root, ".updater/api/api-docs-enums.json")
+        package = os.path.join(root, "client-api_rust/generated")
+        spec = load(spec_path)
+        surface = extract_rust(package, spec)
     else:
         spec_path = args.spec or os.path.join(root, ".updater/api/api-docs-strings.json")
         package = os.path.join(root, "client-api_r/generated")
@@ -391,7 +669,8 @@ def generator_version(root: str, language: str) -> str | None:
     workflow = os.path.join(root, ".github/workflows/NewUpdate.yml")
     if not os.path.exists(workflow):
         return None
-    jar = {"python": "openapi-generator-cli-7.16.jar", "r": "openapi-generator-cli-7.10.jar"}[language]
+    jar = {"python": "openapi-generator-cli-7.16.jar", "r": "openapi-generator-cli-7.10.jar",
+           "rust": "openapi-generator-cli-7.27.jar"}[language]
     for line in open(workflow, encoding="utf-8"):
         if jar in line and "openapi-generator-cli/" in line:
             return line.split("openapi-generator-cli/")[1].split("/")[0]

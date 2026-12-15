@@ -58,6 +58,17 @@ snapshot per language.
     the extractor runs after the patch step. If it cannot parse, it says so and stops instead of
     reporting the whole package as removed - and R that stops parsing after a generator upgrade is
     itself a finding.
+* **Rust** - scanned in Python (comments and string contents masked, then brackets matched), so no
+  Rust toolchain is needed:
+  * `src/apis/*.rs`: API trait -> async method -> parameters **in order with their types**, and the
+    return type. Rust has no keyword arguments, so every parameter counts as required: a new
+    optional query parameter in the spec is a new argument at every call site and is reported as
+    breaking. A changed parameter or return type is breaking too.
+  * `src/models/*.rs`: struct -> field name, serde `rename` alias, type, required (= not an
+    `Option`); enum -> variant names and wire values; inherent methods such as `new()`
+  * `lib.rs` exports and the hand-written `sirius_sdk.rs`, `sirius_api.rs`, `non_finite.rs`
+  * the generator camel cases acronyms (schema `DBLink` -> struct `DbLink`), so model names are
+    matched to schemas case insensitively
 
 **Provenance.** Generated code has lost the `[EXPERIMENTAL]` markers, so the snapshot carries the
 link back to the spec: every API method is joined to its operation by the `METHOD` + `resource_path`
@@ -210,7 +221,7 @@ Run on this repository before the mechanism went in:
 
 | Path | Role |
 | ---- | ---- |
-| `.updater/tools/sdk_symbols.py` | snapshot extractor (Python side + provenance + R driver) |
+| `.updater/tools/sdk_symbols.py` | snapshot extractor (Python and Rust side + provenance + R driver) |
 | `.updater/tools/sdk_symbols_r.R` | R surface extraction with base `parse()` |
 | `.updater/tools/sdk_compat_check.py` | snapshot differ and classifier |
 | `.updater/tools/api_compat_check.py` | spec differ (existing, extended with `--json`/`--report-only`) |
@@ -218,6 +229,7 @@ Run on this repository before the mechanism went in:
 | `.updater/tools/compat-accepted.json` | accepted, deliberate breaks |
 | `.updater/api/sdk-surface-python.json` | committed baseline, Python |
 | `.updater/api/sdk-surface-r.json` | committed baseline, R |
+| `.updater/api/sdk-surface-rust.json` | committed baseline, Rust |
 
 ## Local use
 

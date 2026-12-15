@@ -104,7 +104,7 @@ jobs:
           base="origin/${{ github.base_ref }}"
           git fetch --no-tags origin "${{ github.base_ref }}"
 
-          for f in api-docs-strings.json api-docs-enums.json sdk-surface-python.json sdk-surface-r.json; do
+          for f in api-docs-strings.json api-docs-enums.json sdk-surface-python.json sdk-surface-r.json sdk-surface-rust.json; do
             git show "$base:.updater/api/$f" > "$out/base-$f" 2>/dev/null || : > "$out/base-$f"
           done
 
@@ -112,8 +112,9 @@ jobs:
           # branch would otherwise leave a stale baseline for the next release.
           python3 .updater/tools/sdk_symbols.py python -o "$out/sdk-surface-python.json"
           python3 .updater/tools/sdk_symbols.py r      -o "$out/sdk-surface-r.json"
+          python3 .updater/tools/sdk_symbols.py rust   -o "$out/sdk-surface-rust.json"
 
-          for language in python r; do
+          for language in python r rust; do
             if ! diff -q "$out/sdk-surface-$language.json" ".updater/api/sdk-surface-$language.json" > /dev/null 2>&1; then
               echo "::error::.updater/api/sdk-surface-$language.json does not match the generated"
               echo "::error::clients in this branch. Run .updater/tools/run_compat_check.sh --write"
@@ -130,16 +131,18 @@ jobs:
           fi
           if [ -s "$out/base-api-docs-enums.json" ]; then
             python3 .updater/tools/api_compat_check.py "$out/base-api-docs-enums.json" \
-              .updater/api/api-docs-enums.json --report-only --label "Python / enums" \
+              .updater/api/api-docs-enums.json --report-only --label "Python, Rust / enums" \
               --json "$out/spec-python.json"
           fi
           python3 .updater/tools/sdk_compat_check.py "$out/base-sdk-surface-python.json" \
             "$out/sdk-surface-python.json" --report-only --json "$out/sdk-python.json"
           python3 .updater/tools/sdk_compat_check.py "$out/base-sdk-surface-r.json" \
             "$out/sdk-surface-r.json" --report-only --json "$out/sdk-r.json"
+          python3 .updater/tools/sdk_compat_check.py "$out/base-sdk-surface-rust.json" \
+            "$out/sdk-surface-rust.json" --report-only --json "$out/sdk-rust.json"
 
           python3 .updater/tools/render_compat_report.py -o "$out/compat-report.md" \
-            "$out/spec-r.json" "$out/spec-python.json" "$out/sdk-python.json" "$out/sdk-r.json" \
+            "$out/spec-r.json" "$out/spec-python.json" "$out/sdk-python.json" "$out/sdk-r.json" "$out/sdk-rust.json" \
             --intro "Pull request #${{ github.event.pull_request.number }} against \`${{ github.base_ref }}\`."
           cat "$out/compat-report.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload compatibility report
