@@ -15,19 +15,61 @@ on:
   pull_request:
 
 jobs:
+  changes:
+    # Which clients a pull request touches, so only their tests run. Changes to the API definition,
+    # the SIRIUS version, the shared test data or this workflow test every client, and so does every
+    # run outside a pull request (NewUpdate, manual runs). Skipped test jobs do not block a merge:
+    # the only required check is CompatGate, which always runs.
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.filter.outputs.python }}
+      r: ${{ steps.filter.outputs.r }}
+      rust: ${{ steps.filter.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v6
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - name: List changed files
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            printf '%s=true\n' python r rust >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only "$BASE...$HEAD")
+          echo "Changed files:"
+          echo "$files"
+          shared='^\.updater/(api|clientTests)/|^\.github/workflows/RunTests\.yml$'
+          affected() {
+            if grep -qE "$shared|$2" <<< "$files"; then echo "$1=true"; else echo "$1=false"; fi | tee -a "$GITHUB_OUTPUT"
+          }
+          affected python '^client-api_python/|^\.updater/config/Python/|^\.github/workflows/PythonTest\.yml$'
+          affected r '^client-api_r/|^\.updater/config/R/|^\.github/workflows/RTest\.yml$'
+          affected rust '^client-api_rust/|^\.updater/config/Rust/|^\.github/workflows/RustTest\.yml$'
+
   RTest:
+    needs: changes
+    if: needs.changes.outputs.r == 'true'
     uses: ./.github/workflows/RTest.yml
     secrets: inherit
     with:
       sirius_version: ${{ inputs.sirius_version }}
 
   PythonTest:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     uses: ./.github/workflows/PythonTest.yml
     secrets: inherit
     with:
       sirius_version: ${{ inputs.sirius_version }}
 
   RustTest:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     uses: ./.github/workflows/RustTest.yml
     secrets: inherit
     with:
