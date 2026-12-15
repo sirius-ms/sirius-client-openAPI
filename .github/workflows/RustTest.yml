@@ -44,8 +44,12 @@ jobs:
 
   build:
     # Current stable Rust, with clippy and the full test run against SIRIUS.
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest, macos-latest ]
     env:
       SIRIUS_USER: ${{ secrets.SIRIUS_USER }}
       SIRIUS_PW: ${{ secrets.SIRIUS_PW }}
@@ -54,8 +58,14 @@ jobs:
       CARGO_TERM_COLOR: always
     defaults:
       run:
+        # Git Bash on Windows
+        shell: bash
         working-directory: client-api_rust/generated
     steps:
+      - name: Keep LF line endings
+        # Git for Windows would check the test data and sources out with CRLF
+        working-directory: .
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v6
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -66,10 +76,11 @@ jobs:
         with:
           workspaces: client-api_rust/generated
       - name: Lint with clippy
-        # Only the hand-written SDK files and the tests fail the build; generated code keeps its warnings.
+        # Only the hand-written SDK files and the tests fail the build; generated code keeps its
+        # warnings, hence the `|| true`. Windows reports paths with backslashes.
         run: |
-          cargo clippy --tests --message-format=short 2>&1 | tee clippy.log
-          if grep -E '^(src/sirius_(sdk|api)\.rs|tests/)' clippy.log; then
+          cargo clippy --tests --message-format=short 2>&1 | tee clippy.log || true
+          if grep -E '^(src[/\\]sirius_(sdk|api)\.rs|tests[/\\])' clippy.log; then
             echo "::error::clippy reported issues in hand-written Rust code"
             exit 1
           fi
@@ -81,45 +92,12 @@ jobs:
         # Request serialization, response handling and errors against a local fake server.
         if: always() && steps.build.outcome == 'success'
         run: cargo test --test api_client
-      - name: Determine SIRIUS version
-        id: sirius_version
-        working-directory: .
-        run: |
-          if [ -n "${{ inputs.sirius_version }}" ]; then
-            echo "Using version from workflow input: ${{ inputs.sirius_version }}"
-            echo "version=${{ inputs.sirius_version }}" >> $GITHUB_OUTPUT
-          elif [ -f ".updater/api/packageVersion.txt" ]; then
-            version=$(cat .updater/api/packageVersion.txt)
-            echo "Using version from packageVersion.txt: $version"
-            echo "version=$version" >> $GITHUB_OUTPUT
-          else
-            echo "No version found — defaulting to latest."
-            version=$(curl -s https://api.github.com/repos/sirius-ms/sirius/releases/latest | jq -r '.tag_name' | sed 's/^v//')
-            echo "version=$version" >> $GITHUB_OUTPUT
-          fi
-      - name: Download SIRIUS
-        working-directory: .updater/api
-        run: |
-          version="${{ steps.sirius_version.outputs.version }}"
-          url="https://github.com/sirius-ms/sirius/releases/download/v${version}/sirius-${version}-linux-x64.zip"
-          echo "Downloading $url"
-          wget -nv "$url" -O sirius-${version}-linux-x64.zip
-          unzip -q sirius-${version}-linux-x64.zip
-      - name: Download tomato_small project space
-        # stored in Git LFS, which the checkout does not fetch
-        working-directory: .updater/clientTests/Data
-        run: |
-          wget -nv ${{ secrets.TOMATO_SMALL_DOWNLOAD_LINK }} -O tomato_small.sirius
-          chmod 666 tomato_small.sirius
-      - name: Unset DISPLAY
-        run: echo "JAVA_TOOL_OPTIONS=-Djava.awt.headless=true" >> $GITHUB_ENV
-      - name: Run Rest Api
-        working-directory: .
-        run: bash .updater/api/sirius/bin/sirius REST -p 8080 -s &
-      - name: Wait for Api to start
+      - name: Start SIRIUS
         id: api_start
-        timeout-minutes: 5
-        run: while ! nc -z localhost 8080; do sleep 0.1; done
+        uses: ./.github/actions/start-sirius
+        with:
+          sirius-version: ${{ inputs.sirius_version }}
+          tomato-small-url: ${{ secrets.TOMATO_SMALL_DOWNLOAD_LINK }}
       - name: Test actuator API
         if: always() && steps.build.outcome == 'success' && steps.api_start.outcome == 'success'
         run: cargo test --test actuator_api -- --nocapture
@@ -150,3 +128,7 @@ jobs:
       - name: Test end to end
         if: always() && steps.build.outcome == 'success' && steps.api_start.outcome == 'success'
         run: cargo test --test sirius_integration -- --nocapture
+      - name: Show SIRIUS log
+        if: failure() && steps.api_start.outcome == 'success'
+        working-directory: .
+        run: cat "$RUNNER_TEMP/sirius.log"

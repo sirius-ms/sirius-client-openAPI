@@ -23,16 +23,32 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
+        # every Python version on Linux, the oldest and the newest one on macOS and Windows
+        os: [ ubuntu-latest ]
         python-version: [ "3.10", "3.11", "3.12", "3.13", "3.14", "3.15" ]
+        include:
+          - { os: windows-latest, python-version: "3.10" }
+          - { os: windows-latest, python-version: "3.15" }
+          - { os: macos-latest, python-version: "3.10" }
+          - { os: macos-latest, python-version: "3.15" }
+          # Intel Macs have their own SIRIUS build, macos-latest is arm64
+          - { os: macos-26-intel, python-version: "3.15" }
     env:
       SIRIUS_USER: ${{ secrets.SIRIUS_USER }}
       SIRIUS_PW: ${{ secrets.SIRIUS_PW }}
+    defaults:
+      run:
+        # Git Bash on Windows
+        shell: bash
     steps:
+      - name: Keep LF line endings
+        # Git for Windows would check the test data and sources out with CRLF
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v6
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v6
@@ -45,38 +61,8 @@ jobs:
           python -m pip install flake8
           pip install ./client-api_python/generated
           echo "Finished Installing"
-      - name: Determine SIRIUS version
-        id: sirius_version
-        run: |
-          if [ -n "${{ inputs.sirius_version }}" ]; then
-            echo "Using version from workflow input: ${{ inputs.sirius_version }}"
-            echo "version=${{ inputs.sirius_version }}" >> $GITHUB_OUTPUT
-          elif [ -f ".updater/api/packageVersion.txt" ]; then
-            version=$(cat .updater/api/packageVersion.txt)
-            echo "Using version from packageVersion.txt: $version"
-            echo "version=$version" >> $GITHUB_OUTPUT
-          else
-            echo "No version found — defaulting to latest."
-            version=$(curl -s https://api.github.com/repos/sirius-ms/sirius/releases/latest | jq -r '.tag_name' | sed 's/^v//')
-            echo "version=$version" >> $GITHUB_OUTPUT
-          fi
-      - name: Download SIRIUS
-        run: |
-          version="${{ steps.sirius_version.outputs.version }}"
-          mkdir -p .updater/api
-          cd .updater/api
-          url="https://github.com/sirius-ms/sirius/releases/download/v${version}/sirius-${version}-linux-x64.zip"
-          echo "Downloading $url"
-          wget -nv "$url" -O sirius-${version}-linux-x64.zip
-          unzip -q sirius-${version}-linux-x64.zip
-      - name: Change HOME to working directory of runner
-        run: echo "HOME=/home/runner/work/sirius-client-openAPI" >> $GITHUB_ENV
-      - name: Download tomato_small project space
-        run: |
-          wget -nv ${{ secrets.TOMATO_SMALL_DOWNLOAD_LINK }} -O tomato_small.sirius
-          chmod 666 tomato_small.sirius
-        working-directory: .updater/clientTests/Data
       - name: Lint with flake8
+        if: runner.os == 'Linux'
         run: |
           # stop the build if there are Python syntax errors or undefined names
           flake8 ./client-api_python --count --select=E9,F63,F7,F82 --show-source --statistics
@@ -88,21 +74,18 @@ jobs:
         if: always() && steps.pysirius_install.outcome == 'success'
         run: python test_multipart_serialization.py
         working-directory: client-api_python/generated/test
-      - name: Unset DISPLAY
-        run: echo "JAVA_TOOL_OPTIONS=-Djava.awt.headless=true" >> $GITHUB_ENV
-      - name: Check SIRIUS download
+      - name: Change HOME to working directory of runner
+        # the tests look for the repository and create their projects in there
         run: |
-          echo "Show content of cache download (.updater/api/)"
-          ls -lah .updater/api/
-          echo "Show content of cache download (.updater/api/sirius)"
-          ls -lah .updater/api/sirius
-          echo "Show content of cache download (.updater/api/sirius/bin)"
-          ls -lah .updater/api/sirius/bin
-      - name: Run Rest Api
-        run: bash .updater/api/sirius/bin/sirius REST -p 8080 -s &
-      - name: Wait for Api to start
+          workspace=$GITHUB_WORKSPACE
+          if [ "$RUNNER_OS" = "Windows" ]; then workspace=$(cygpath -m "$workspace"); fi
+          echo "HOME=$(dirname "$workspace")" >> "$GITHUB_ENV"
+      - name: Start SIRIUS
         id: api_start
-        run: while ! nc -z localhost 8080; do sleep 0.1; done
+        uses: ./.github/actions/start-sirius
+        with:
+          sirius-version: ${{ inputs.sirius_version }}
+          tomato-small-url: ${{ secrets.TOMATO_SMALL_DOWNLOAD_LINK }}
       - name: Login to SIRIUS
         id: login
         run: |
@@ -160,3 +143,6 @@ jobs:
         if: always() && steps.api_start.outcome == 'success' && steps.pysirius_install.outcome == 'success' && steps.login.outcome == 'success'
         run: python test_acceptance.py
         working-directory: client-api_python/generated/test
+      - name: Show SIRIUS log
+        if: failure() && steps.api_start.outcome == 'success'
+        run: cat "$RUNNER_TEMP/sirius.log"
