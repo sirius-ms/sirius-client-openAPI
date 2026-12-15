@@ -90,7 +90,12 @@ def compare_params(report: Report, symbol: str, old: list[dict], new: list[dict]
     for name in new_names:
         if name in old_map:
             continue
-        if new_map[name]["required"]:
+        if new_map[name]["required"] and new_map[name].get("type"):
+            # Rust: no keyword arguments, so even an Option parameter has to be passed by every call
+            report.add(BREAKING, "param-added-required", f"{symbol}({name})",
+                       f"new parameter '{name}: {new_map[name]['type']}' on {symbol} - every call "
+                       f"has to pass it", origin)
+        elif new_map[name]["required"]:
             report.add(BREAKING, "param-added-required", f"{symbol}({name})",
                        f"new required parameter '{name}' on {symbol}", origin)
         else:
@@ -104,6 +109,11 @@ def compare_params(report: Report, symbol: str, old: list[dict], new: list[dict]
                    f"parameter order changed on {symbol}: {shared} -> {shared_new} "
                    f"(positional callers get the wrong values)", origin)
     for name in shared:
+        # only the Rust snapshot records parameter types; a changed one no longer compiles
+        before, after = old_map[name].get("type"), new_map[name].get("type")
+        if before is not None and after is not None and before != after:
+            report.add(BREAKING, "param-type-changed", f"{symbol}({name})",
+                       f"parameter '{name}' of {symbol} changed type: {before} -> {after}", origin)
         if not old_map[name]["required"] and new_map[name]["required"]:
             report.add(BREAKING, "param-now-required", f"{symbol}({name})",
                        f"parameter '{name}' of {symbol} is now mandatory", origin)
@@ -225,6 +235,12 @@ def compare(old: dict, new: dict) -> Report:
         for method in sorted(old_methods.keys() & new_methods.keys()):
             compare_params(report, f"{name}.{method}", old_methods[method]["params"],
                            new_methods[method]["params"],
+                           old_methods[method].get("origin") or origin)
+            # only the Rust snapshot records return types
+            before, after = old_methods[method].get("returns"), new_methods[method].get("returns")
+            if before is not None and after is not None and before != after:
+                report.add(BREAKING, "return-type-changed", f"{name}.{method}",
+                           f"{name}.{method} returns {after} instead of {before}",
                            old_methods[method].get("origin") or origin)
         for method, target in renames.items():
             compare_params(report, f"{name}.{target}", old_methods[method]["params"],
