@@ -695,6 +695,20 @@ dput(result)
 \item \href{#method-FeaturesApi-GetStructureCandidatesByFormulaPageWithHttpInfo}{\code{FeaturesApi$GetStructureCandidatesByFormulaPageWithHttpInfo()}}
 \item \href{#method-FeaturesApi-GetStructureCandidatesPage}{\code{FeaturesApi$GetStructureCandidatesPage()}}
 \item \href{#method-FeaturesApi-GetStructureCandidatesPageWithHttpInfo}{\code{FeaturesApi$GetStructureCandidatesPageWithHttpInfo()}}
+\item \href{#method-FeaturesApi-GetAlignedFeaturesPaged}{\code{FeaturesApi$GetAlignedFeaturesPaged()}}
+\item \href{#method-FeaturesApi-GetAlignedFeaturesPagedWithHttpInfo}{\code{FeaturesApi$GetAlignedFeaturesPagedWithHttpInfo()}}
+\item \href{#method-FeaturesApi-GetDeNovoStructureCandidatesByFormulaPaged}{\code{FeaturesApi$GetDeNovoStructureCandidatesByFormulaPaged()}}
+\item \href{#method-FeaturesApi-GetDeNovoStructureCandidatesByFormulaPagedWithHttpInfo}{\code{FeaturesApi$GetDeNovoStructureCandidatesByFormulaPagedWithHttpInfo()}}
+\item \href{#method-FeaturesApi-GetDeNovoStructureCandidatesPaged}{\code{FeaturesApi$GetDeNovoStructureCandidatesPaged()}}
+\item \href{#method-FeaturesApi-GetDeNovoStructureCandidatesPagedWithHttpInfo}{\code{FeaturesApi$GetDeNovoStructureCandidatesPagedWithHttpInfo()}}
+\item \href{#method-FeaturesApi-GetFormulaCandidatesPaged}{\code{FeaturesApi$GetFormulaCandidatesPaged()}}
+\item \href{#method-FeaturesApi-GetFormulaCandidatesPagedWithHttpInfo}{\code{FeaturesApi$GetFormulaCandidatesPagedWithHttpInfo()}}
+\item \href{#method-FeaturesApi-GetSpectralLibraryMatchesPaged}{\code{FeaturesApi$GetSpectralLibraryMatchesPaged()}}
+\item \href{#method-FeaturesApi-GetSpectralLibraryMatchesPagedWithHttpInfo}{\code{FeaturesApi$GetSpectralLibraryMatchesPagedWithHttpInfo()}}
+\item \href{#method-FeaturesApi-GetStructureCandidatesByFormulaPaged}{\code{FeaturesApi$GetStructureCandidatesByFormulaPaged()}}
+\item \href{#method-FeaturesApi-GetStructureCandidatesByFormulaPagedWithHttpInfo}{\code{FeaturesApi$GetStructureCandidatesByFormulaPagedWithHttpInfo()}}
+\item \href{#method-FeaturesApi-GetStructureCandidatesPaged}{\code{FeaturesApi$GetStructureCandidatesPaged()}}
+\item \href{#method-FeaturesApi-GetStructureCandidatesPagedWithHttpInfo}{\code{FeaturesApi$GetStructureCandidatesPagedWithHttpInfo()}}
 \item \href{#method-FeaturesApi-clone}{\code{FeaturesApi$clone()}}
 }
 }
@@ -3301,6 +3315,270 @@ Page of structure database search candidates ranked by CSI:FingerID score for th
 \subsection{Returns}{
 API response (PagedModelStructureCandidateFormula) with additional information such as HTTP status code, headers
 }
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetAlignedFeaturesPaged"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetAlignedFeaturesPaged}{}}}
+\subsection{Method \code{GetAlignedFeaturesPaged()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetAlignedFeaturesPaged(
+  project_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  ms_data_search_prepared = FALSE,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetAlignedFeaturesPagedWithHttpInfo"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetAlignedFeaturesPagedWithHttpInfo}{}}}
+\subsection{Method \code{GetAlignedFeaturesPagedWithHttpInfo()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetAlignedFeaturesPagedWithHttpInfo(
+  project_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  ms_data_search_prepared = FALSE,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetDeNovoStructureCandidatesByFormulaPaged"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetDeNovoStructureCandidatesByFormulaPaged}{}}}
+\subsection{Method \code{GetDeNovoStructureCandidatesByFormulaPaged()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetDeNovoStructureCandidatesByFormulaPaged(
+  project_id,
+  aligned_feature_id,
+  formula_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetDeNovoStructureCandidatesByFormulaPagedWithHttpInfo"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetDeNovoStructureCandidatesByFormulaPagedWithHttpInfo}{}}}
+\subsection{Method \code{GetDeNovoStructureCandidatesByFormulaPagedWithHttpInfo()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetDeNovoStructureCandidatesByFormulaPagedWithHttpInfo(
+  project_id,
+  aligned_feature_id,
+  formula_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetDeNovoStructureCandidatesPaged"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetDeNovoStructureCandidatesPaged}{}}}
+\subsection{Method \code{GetDeNovoStructureCandidatesPaged()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetDeNovoStructureCandidatesPaged(
+  project_id,
+  aligned_feature_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetDeNovoStructureCandidatesPagedWithHttpInfo"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetDeNovoStructureCandidatesPagedWithHttpInfo}{}}}
+\subsection{Method \code{GetDeNovoStructureCandidatesPagedWithHttpInfo()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetDeNovoStructureCandidatesPagedWithHttpInfo(
+  project_id,
+  aligned_feature_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetFormulaCandidatesPaged"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetFormulaCandidatesPaged}{}}}
+\subsection{Method \code{GetFormulaCandidatesPaged()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetFormulaCandidatesPaged(
+  project_id,
+  aligned_feature_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  ms_data_search_prepared = FALSE,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetFormulaCandidatesPagedWithHttpInfo"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetFormulaCandidatesPagedWithHttpInfo}{}}}
+\subsection{Method \code{GetFormulaCandidatesPagedWithHttpInfo()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetFormulaCandidatesPagedWithHttpInfo(
+  project_id,
+  aligned_feature_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  ms_data_search_prepared = FALSE,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetSpectralLibraryMatchesPaged"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetSpectralLibraryMatchesPaged}{}}}
+\subsection{Method \code{GetSpectralLibraryMatchesPaged()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetSpectralLibraryMatchesPaged(
+  project_id,
+  aligned_feature_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  min_shared_peaks = 1,
+  min_similarity = 0.2,
+  inchi_key = "",
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetSpectralLibraryMatchesPagedWithHttpInfo"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetSpectralLibraryMatchesPagedWithHttpInfo}{}}}
+\subsection{Method \code{GetSpectralLibraryMatchesPagedWithHttpInfo()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetSpectralLibraryMatchesPagedWithHttpInfo(
+  project_id,
+  aligned_feature_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  min_shared_peaks = 1,
+  min_similarity = 0.2,
+  inchi_key = "",
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetStructureCandidatesByFormulaPaged"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetStructureCandidatesByFormulaPaged}{}}}
+\subsection{Method \code{GetStructureCandidatesByFormulaPaged()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetStructureCandidatesByFormulaPaged(
+  project_id,
+  aligned_feature_id,
+  formula_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetStructureCandidatesByFormulaPagedWithHttpInfo"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetStructureCandidatesByFormulaPagedWithHttpInfo}{}}}
+\subsection{Method \code{GetStructureCandidatesByFormulaPagedWithHttpInfo()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetStructureCandidatesByFormulaPagedWithHttpInfo(
+  project_id,
+  aligned_feature_id,
+  formula_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetStructureCandidatesPaged"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetStructureCandidatesPaged}{}}}
+\subsection{Method \code{GetStructureCandidatesPaged()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetStructureCandidatesPaged(
+  project_id,
+  aligned_feature_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-FeaturesApi-GetStructureCandidatesPagedWithHttpInfo"></a>}}
+\if{latex}{\out{\hypertarget{method-FeaturesApi-GetStructureCandidatesPagedWithHttpInfo}{}}}
+\subsection{Method \code{GetStructureCandidatesPagedWithHttpInfo()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{FeaturesApi$GetStructureCandidatesPagedWithHttpInfo(
+  project_id,
+  aligned_feature_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  opt_fields = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
 }
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-FeaturesApi-clone"></a>}}

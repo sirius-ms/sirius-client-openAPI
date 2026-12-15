@@ -37,11 +37,12 @@ api_instance$projects_api$BuildSearchIndex(var_project_id, force = var_force)
 library(RSirius)
 var_project_id <- "project_id_example" # character | unique name/identifier of the project-space to be closed.
 var_compact <- FALSE # character | if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version. (Optional)
+var_compact_full <- FALSE # character | if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact. (Optional)
 
 #Close project-space and remove it from the application
 api_instance <- rsirius_api$new()
 
-api_instance$projects_api$CloseProject(var_project_id, compact = var_compact)
+api_instance$projects_api$CloseProject(var_project_id, compact = var_compact, compact_full = var_compact_full)
 
 
 ####################  Create  ####################
@@ -346,7 +347,12 @@ API response (void) with additional information such as HTTP status code, header
 \subsection{Method \code{CloseProject()}}{
 Close project-space and remove it from the application
 \subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{ProjectsApi$CloseProject(project_id, compact = FALSE, ...)}\if{html}{\out{</div>}}
+\if{html}{\out{<div class="r">}}\preformatted{ProjectsApi$CloseProject(
+  project_id,
+  compact = FALSE,
+  compact_full = FALSE,
+  ...
+)}\if{html}{\out{</div>}}
 }
 
 \subsection{Arguments}{
@@ -355,6 +361,8 @@ Close project-space and remove it from the application
 \item{\code{project_id}}{unique name/identifier of the project-space to be closed.}
 
 \item{\code{compact}}{(optional) if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version. (default value: FALSE)}
+
+\item{\code{compact_full}}{(optional) if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact. (default value: FALSE)}
 
 \item{\code{...}}{Other optional arguments}
 }
@@ -370,7 +378,12 @@ void
 \subsection{Method \code{CloseProjectWithHttpInfo()}}{
 Close project-space and remove it from the application
 \subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{ProjectsApi$CloseProjectWithHttpInfo(project_id, compact = FALSE, ...)}\if{html}{\out{</div>}}
+\if{html}{\out{<div class="r">}}\preformatted{ProjectsApi$CloseProjectWithHttpInfo(
+  project_id,
+  compact = FALSE,
+  compact_full = FALSE,
+  ...
+)}\if{html}{\out{</div>}}
 }
 
 \subsection{Arguments}{
@@ -379,6 +392,8 @@ Close project-space and remove it from the application
 \item{\code{project_id}}{unique name/identifier of the project-space to be closed.}
 
 \item{\code{compact}}{(optional) if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version. (default value: FALSE)}
+
+\item{\code{compact_full}}{(optional) if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact. (default value: FALSE)}
 
 \item{\code{...}}{Other optional arguments}
 }

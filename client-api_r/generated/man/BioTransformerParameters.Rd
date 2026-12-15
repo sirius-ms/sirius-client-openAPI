@@ -36,7 +36,7 @@ df
 
 \item{\code{p2Mode}}{Specify the Phase II mode for all provided BioTransformerSequenceSteps. Will only be applied to Steps that  require the Phase II mode as parameter. Can be null in cases where only BioTransformerSequenceSteps are specified  that do not need the Phase II mode. character}
 
-\item{\code{useDB}}{Specify whether structures should additionally be retrieved from the HMDB database. character [optional]}
+\item{\code{useDB}}{Additionally look up known biotransformations in the online HMDB database (a third-party MySQL server  operated by the BioTransformer authors), instead of relying on rule-based prediction alone.  <p>  WARNING: when enabled, the first block of the InChIKey (the 2D skeleton) of every input structure and  of every predicted intermediate metabolite is sent to that external server over the internet. Do not  enable this for confidential structures. Requires internet access; the lookup fails without it.  Disabled by default. character [optional]}
 
 \item{\code{bioTransformerSequenceSteps}}{Specify BioTransformerSequenceSteps to be applied to input structures. MultiStep MetabolicTransformations can  only be used as singletons (list size of one). list(\link{BioTransformerSequenceStep})}
 }
@@ -70,7 +70,7 @@ Initialize a new BioTransformerParameters class.
   cyp450Mode,
   p2Mode,
   bioTransformerSequenceSteps,
-  useDB = TRUE,
+  useDB = FALSE,
   ...
 )}\if{html}{\out{</div>}}
 }
@@ -84,7 +84,7 @@ Initialize a new BioTransformerParameters class.
 
 \item{\code{bioTransformerSequenceSteps}}{Specify BioTransformerSequenceSteps to be applied to input structures. MultiStep MetabolicTransformations can  only be used as singletons (list size of one).}
 
-\item{\code{useDB}}{Specify whether structures should additionally be retrieved from the HMDB database.. Default to TRUE.}
+\item{\code{useDB}}{Additionally look up known biotransformations in the online HMDB database (a third-party MySQL server  operated by the BioTransformer authors), instead of relying on rule-based prediction alone.  <p>  WARNING: when enabled, the first block of the InChIKey (the 2D skeleton) of every input structure and  of every predicted intermediate metabolite is sent to that external server over the internet. Do not  enable this for confidential structures. Requires internet access; the lookup fails without it.  Disabled by default.. Default to FALSE.}
 
 \item{\code{...}}{Other optional arguments.}
 }
