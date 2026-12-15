@@ -6,5 +6,12 @@
     "  spec:operation-removed:getCompound",
     "Keep entries short lived: remove one once the release that contained the break is out."
   ],
-  "accepted": []
+  "accepted": [
+    {
+      "id": "rust:param-added-required:ProjectsApi.close_project(compact_full)",
+      "added": "2026-12-15",
+      "by": "joXemMx",
+      "reason": "SIRIUS 6.6.4 adds the optional compactFull query parameter to close project; Rust has no keyword arguments, so callers add one more None. Python and R are unaffected."
+    }
+  ]
 }
