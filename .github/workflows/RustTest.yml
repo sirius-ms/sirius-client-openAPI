@@ -15,7 +15,34 @@ on:
   pull_request:
 
 jobs:
+  min-rust:
+    # The oldest Rust the crate builds with (dependencies such as darling and time need 1.88).
+    # Newer Rust keeps compiling older code, so this and the stable job below cover every version
+    # in between. Builds and runs the tests that need no SIRIUS; raise the version once a
+    # dependency update makes this job fail.
+    name: build (Rust 1.88)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        working-directory: client-api_rust/generated
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up Rust 1.88
+        uses: dtolnay/rust-toolchain@1.88
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client-api_rust/generated
+      - name: Build tests
+        run: cargo test --no-run
+      - name: Test API client (no server needed)
+        run: cargo test --test api_client
+
   build:
+    # Current stable Rust, with clippy and the full test run against SIRIUS.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
