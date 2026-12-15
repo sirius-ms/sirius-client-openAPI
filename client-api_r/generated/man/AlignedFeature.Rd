@@ -42,6 +42,8 @@ df
 
 \item{\code{ionMass}}{Mass-to-charge ratio (m/z) of the precursor ion of the feature. numeric [optional]}
 
+\item{\code{intensity}}{\link{Intensity} [optional]}
+
 \item{\code{charge}}{Ion mode (charge) the feature has been measured in. integer}
 
 \item{\code{detectedAdducts}}{Adducts that have been detected for the feature during preprocessing.  Never empty: if no adduct could be detected, the unknown ion type matching the feature's  charge ([M+?]+ or [M+?]-) is reported instead, so every feature is filterable by adduct. list(character)}
@@ -106,6 +108,7 @@ Initialize a new AlignedFeature class.
   name = NULL,
   externalFeatureId = NULL,
   ionMass = NULL,
+  intensity = NULL,
   rtStartSeconds = NULL,
   rtEndSeconds = NULL,
   rtApexSeconds = NULL,
@@ -139,6 +142,8 @@ Initialize a new AlignedFeature class.
 \item{\code{externalFeatureId}}{Externally provided FeatureId (e.g. by some preprocessing tool).  This FeatureId is NOT used by SIRIUS but is stored to ease mapping information back to the source.}
 
 \item{\code{ionMass}}{Mass-to-charge ratio (m/z) of the precursor ion of the feature.}
+
+\item{\code{intensity}}{intensity}
 
 \item{\code{rtStartSeconds}}{Start of the retention time range the feature was detected in, in seconds.}
 

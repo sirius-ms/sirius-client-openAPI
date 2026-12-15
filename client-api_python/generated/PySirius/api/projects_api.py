@@ -326,6 +326,7 @@ class ProjectsApi:
         self,
         project_id: Annotated[StrictStr, Field(description="unique name/identifier of the project-space to be closed.")],
         compact: Annotated[Optional[StrictBool], Field(description="if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version.")] = None,
+        compact_full: Annotated[Optional[StrictBool], Field(description="if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact.")] = None,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -347,6 +348,8 @@ class ProjectsApi:
         :type project_id: str
         :param compact: if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version.
         :type compact: bool
+        :param compact_full: if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact.
+        :type compact_full: bool
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -372,6 +375,7 @@ class ProjectsApi:
         _param = self._close_project_serialize(
             project_id=project_id,
             compact=compact,
+            compact_full=compact_full,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -400,6 +404,7 @@ class ProjectsApi:
         self,
         project_id: Annotated[StrictStr, Field(description="unique name/identifier of the project-space to be closed.")],
         compact: Annotated[Optional[StrictBool], Field(description="if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version.")] = None,
+        compact_full: Annotated[Optional[StrictBool], Field(description="if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact.")] = None,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -421,6 +426,8 @@ class ProjectsApi:
         :type project_id: str
         :param compact: if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version.
         :type compact: bool
+        :param compact_full: if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact.
+        :type compact_full: bool
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -446,6 +453,7 @@ class ProjectsApi:
         _param = self._close_project_serialize(
             project_id=project_id,
             compact=compact,
+            compact_full=compact_full,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -474,6 +482,7 @@ class ProjectsApi:
         self,
         project_id: Annotated[StrictStr, Field(description="unique name/identifier of the project-space to be closed.")],
         compact: Annotated[Optional[StrictBool], Field(description="if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version.")] = None,
+        compact_full: Annotated[Optional[StrictBool], Field(description="if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact.")] = None,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -495,6 +504,8 @@ class ProjectsApi:
         :type project_id: str
         :param compact: if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version.
         :type compact: bool
+        :param compact_full: if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact.
+        :type compact_full: bool
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -520,6 +531,7 @@ class ProjectsApi:
         _param = self._close_project_serialize(
             project_id=project_id,
             compact=compact,
+            compact_full=compact_full,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -543,6 +555,7 @@ class ProjectsApi:
         self,
         project_id,
         compact,
+        compact_full,
         _request_auth,
         _content_type,
         _headers,
@@ -570,6 +583,10 @@ class ProjectsApi:
         if compact is not None:
             
             _query_params.append(('compact', compact))
+            
+        if compact_full is not None:
+            
+            _query_params.append(('compactFull', compact_full))
             
         # process the header parameters
         # process the form parameters

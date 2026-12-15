@@ -122,7 +122,7 @@ async fn projects(api: &SiriusApi) {
     let aligned = features.get_aligned_features(project_id, None, None).await.expect("aligned features");
     assert!(aligned.len() > imported.affected_aligned_feature_ids.len());
 
-    projects.close_project(project_id, None).await.expect("close project");
+    projects.close_project(project_id, None, None).await.expect("close project");
     let _ = std::fs::remove_file(&location);
 }
 

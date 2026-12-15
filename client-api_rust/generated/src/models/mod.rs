@@ -98,6 +98,8 @@ pub mod info;
 pub use self::info::Info;
 pub mod instrument_profile;
 pub use self::instrument_profile::InstrumentProfile;
+pub mod intensity;
+pub use self::intensity::Intensity;
 pub mod isotope_ms2_strategy;
 pub use self::isotope_ms2_strategy::IsotopeMs2Strategy;
 pub mod isotope_pattern_annotation;

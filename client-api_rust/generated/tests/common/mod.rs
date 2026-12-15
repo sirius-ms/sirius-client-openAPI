@@ -106,7 +106,7 @@ pub fn tomato() -> &'static Path {
 
 /// Creates (or recreates) the project `project_id` in the scratch directory and returns its location.
 pub async fn create_project(api: &SiriusApi, project_id: &str) -> PathBuf {
-    let _ = api.projects_api().close_project(project_id, None).await;
+    let _ = api.projects_api().close_project(project_id, None, None).await;
     let location = scratch(&format!("{project_id}.sirius"));
     let info = api
         .projects_api()
@@ -119,7 +119,7 @@ pub async fn create_project(api: &SiriusApi, project_id: &str) -> PathBuf {
 
 /// Closes a project and, if given, deletes its file. Never fails, it only cleans up.
 pub async fn discard_project(api: &SiriusApi, project_id: &str, location: Option<&Path>) {
-    if let Err(e) = api.projects_api().close_project(project_id, None).await {
+    if let Err(e) = api.projects_api().close_project(project_id, None, None).await {
         eprintln!("could not close project {project_id}: {e}");
     }
     if let Some(location) = location {

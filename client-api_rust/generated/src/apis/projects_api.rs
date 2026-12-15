@@ -28,7 +28,7 @@ pub trait ProjectsApi: Send + Sync {
     /// DELETE /api/projects/{projectId}
     ///
     /// Close project-space and remove it from the application. The project will NOT be deleted from disk.  <p>  ATTENTION: This will cancel and remove all jobs running on this project before closing it.  If there are many jobs, this might take some time.
-    async fn close_project<'project_id, 'compact>(&self, project_id: &'project_id str, compact: Option<bool>) -> Result<(), Error<CloseProjectError>>;
+    async fn close_project<'project_id, 'compact, 'compact_full>(&self, project_id: &'project_id str, compact: Option<bool>, compact_full: Option<bool>) -> Result<(), Error<CloseProjectError>>;
 
     /// POST /api/projects/create
     ///
@@ -137,7 +137,7 @@ impl ProjectsApi for ProjectsApiClient {
     }
 
     /// Close project-space and remove it from the application. The project will NOT be deleted from disk.  <p>  ATTENTION: This will cancel and remove all jobs running on this project before closing it.  If there are many jobs, this might take some time.
-    async fn close_project<'project_id, 'compact>(&self, project_id: &'project_id str, compact: Option<bool>) -> Result<(), Error<CloseProjectError>> {
+    async fn close_project<'project_id, 'compact, 'compact_full>(&self, project_id: &'project_id str, compact: Option<bool>, compact_full: Option<bool>) -> Result<(), Error<CloseProjectError>> {
         let local_var_configuration = &self.configuration;
 
         let local_var_client = &local_var_configuration.client;
@@ -147,6 +147,9 @@ impl ProjectsApi for ProjectsApiClient {
 
         if let Some(ref param_value) = compact {
             local_var_req_builder = local_var_req_builder.query(&[("compact", &param_value.to_string())]);
+        }
+        if let Some(ref param_value) = compact_full {
+            local_var_req_builder = local_var_req_builder.query(&[("compactFull", &param_value.to_string())]);
         }
         if let Some(ref local_var_user_agent) = local_var_configuration.user_agent {
             local_var_req_builder = local_var_req_builder.header(reqwest::header::USER_AGENT, local_var_user_agent.clone());

@@ -1,6 +1,6 @@
 [package]
 name = "sirius-client"
-version = "6.5.4"
+version = "6.6.4"
 description = "Client for the SIRIUS REST API: generated endpoint bindings plus SiriusSdk to start, attach to and shut down a local SIRIUS"
 license = "Apache-2.0"
 repository = "https://github.com/sirius-ms/sirius-client-openAPI"

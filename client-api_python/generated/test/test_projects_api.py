@@ -132,6 +132,9 @@ class TestProjectsApi(unittest.TestCase):
         parameters = LcmsSubmissionParameters(align_lcms_runs=False, noise_intensity=0.05, trace_max_mass_deviation=None, align_max_mass_deviation=None)
         response = self.projects.import_ms_run_data_as_job(project_id=self.project_id, parameters=parameters, input_files=input_files)
         self.assertIsInstance(response, Job)
+        # wait, so tearDown does not close the project under a running import (a cancelled job can
+        # break the next test's import into the recreated project)
+        self.api.wait_for_job_completion(self.project_id, response.id, 300)
 
     def test_import_preprocessed_data(self) -> None:
         """Test case for import_preprocessed_data
@@ -150,6 +153,9 @@ class TestProjectsApi(unittest.TestCase):
         input_files = [self.preproc_ms2_file_1, self.preproc_ms2_file_2]
         response = self.projects.import_preprocessed_data_as_job(self.project_id, input_files=input_files)
         self.assertIsInstance(response, Job)
+        # wait, so tearDown does not close the project under a running import (a cancelled job can
+        # break the next test's import into the recreated project)
+        self.api.wait_for_job_completion(self.project_id, response.id, 300)
 
     def test_open_project(self) -> None:
         """Test case for open_project

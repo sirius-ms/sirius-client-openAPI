@@ -91,7 +91,7 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **close_project**
-> close_project(project_id, compact=compact)
+> close_project(project_id, compact=compact, compact_full=compact_full)
 
 Close project-space and remove it from the application
 
@@ -121,10 +121,11 @@ with PySirius.ApiClient(configuration) as api_client:
     api_instance = PySirius.ProjectsApi(api_client)
     project_id = 'project_id_example' # str | unique name/identifier of the project-space to be closed.
     compact = False # bool | if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version. (optional) (default to False)
+    compact_full = False # bool | if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact. (optional) (default to False)
 
     try:
         # Close project-space and remove it from the application
-        api_instance.close_project(project_id, compact=compact)
+        api_instance.close_project(project_id, compact=compact, compact_full=compact_full)
     except Exception as e:
         print("Exception when calling ProjectsApi->close_project: %s\n" % e)
 ```
@@ -138,6 +139,7 @@ Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **project_id** | **str**| unique name/identifier of the project-space to be closed. | 
  **compact** | **bool**| if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version. | [optional] [default to False]
+ **compact_full** | **bool**| if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact. | [optional] [default to False]
 
 ### Return type
 

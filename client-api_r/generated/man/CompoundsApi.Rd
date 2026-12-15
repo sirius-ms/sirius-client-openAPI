@@ -164,6 +164,8 @@ dput(result)
 \item \href{#method-CompoundsApi-GetCompoundsPageWithHttpInfo}{\code{CompoundsApi$GetCompoundsPageWithHttpInfo()}}
 \item \href{#method-CompoundsApi-GetCompoundsSearchableFields}{\code{CompoundsApi$GetCompoundsSearchableFields()}}
 \item \href{#method-CompoundsApi-GetCompoundsSearchableFieldsWithHttpInfo}{\code{CompoundsApi$GetCompoundsSearchableFieldsWithHttpInfo()}}
+\item \href{#method-CompoundsApi-GetCompoundsPaged}{\code{CompoundsApi$GetCompoundsPaged()}}
+\item \href{#method-CompoundsApi-GetCompoundsPagedWithHttpInfo}{\code{CompoundsApi$GetCompoundsPagedWithHttpInfo()}}
 \item \href{#method-CompoundsApi-clone}{\code{CompoundsApi$clone()}}
 }
 }
@@ -689,6 +691,44 @@ Get all fields that can be used in the searchQuery parameter of compound endpoin
 \subsection{Returns}{
 API response (array[SearchableField]) with additional information such as HTTP status code, headers
 }
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-CompoundsApi-GetCompoundsPaged"></a>}}
+\if{latex}{\out{\hypertarget{method-CompoundsApi-GetCompoundsPaged}{}}}
+\subsection{Method \code{GetCompoundsPaged()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{CompoundsApi$GetCompoundsPaged(
+  project_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  ms_data_search_prepared = FALSE,
+  opt_fields = list("none"),
+  opt_fields_features = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-CompoundsApi-GetCompoundsPagedWithHttpInfo"></a>}}
+\if{latex}{\out{\hypertarget{method-CompoundsApi-GetCompoundsPagedWithHttpInfo}{}}}
+\subsection{Method \code{GetCompoundsPagedWithHttpInfo()}}{
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{CompoundsApi$GetCompoundsPagedWithHttpInfo(
+  project_id,
+  page = 0,
+  size = 20,
+  sort = NULL,
+  ms_data_search_prepared = FALSE,
+  opt_fields = list("none"),
+  opt_fields_features = list("none"),
+  data_file = NULL,
+  ...
+)}\if{html}{\out{</div>}}
+}
+
 }
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-CompoundsApi-clone"></a>}}

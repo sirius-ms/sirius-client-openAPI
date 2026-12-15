@@ -30,6 +30,8 @@ pub enum AlignedFeatureOptField {
     Qualities,
     #[serde(rename = "tags")]
     Tags,
+    #[serde(rename = "intensities")]
+    Intensities,
 
 }
 
@@ -44,6 +46,7 @@ impl std::fmt::Display for AlignedFeatureOptField {
             Self::ComputedTools => write!(f, "computedTools"),
             Self::Qualities => write!(f, "qualities"),
             Self::Tags => write!(f, "tags"),
+            Self::Intensities => write!(f, "intensities"),
         }
     }
 }

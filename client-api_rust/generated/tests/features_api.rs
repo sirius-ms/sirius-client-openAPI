@@ -26,7 +26,7 @@ struct Tomato<'a> {
 /// Runs `test` with the tomato example project opened as `PROJECT_ID`.
 async fn with_tomato(test: impl AsyncFnOnce(Tomato<'_>)) {
     let api = connect().await;
-    let _ = api.projects_api().close_project(PROJECT_ID, None).await;
+    let _ = api.projects_api().close_project(PROJECT_ID, None, None).await;
     api.projects_api()
         .open_project(PROJECT_ID, Some(path_str(tomato())), None)
         .await

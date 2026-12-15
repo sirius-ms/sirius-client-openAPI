@@ -61,6 +61,7 @@ from PySirius.models.gui_info import GuiInfo
 from PySirius.models.import_result import ImportResult
 from PySirius.models.info import Info
 from PySirius.models.instrument_profile import InstrumentProfile
+from PySirius.models.intensity import Intensity
 from PySirius.models.isotope_ms2_strategy import IsotopeMs2Strategy
 from PySirius.models.isotope_pattern_annotation import IsotopePatternAnnotation
 from PySirius.models.job import Job

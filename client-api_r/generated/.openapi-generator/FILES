@@ -47,6 +47,7 @@ R/gui_info.R
 R/import_result.R
 R/info.R
 R/info_api.R
+R/intensity.R
 R/isotope_pattern_annotation.R
 R/job.R
 R/job_progress.R
@@ -155,6 +156,7 @@ docs/GuiInfo.md
 docs/ImportResult.md
 docs/Info.md
 docs/InfoApi.md
+docs/Intensity.md
 docs/IsotopePatternAnnotation.md
 docs/Job.md
 docs/JobProgress.md

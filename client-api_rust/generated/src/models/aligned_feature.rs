@@ -29,6 +29,8 @@ pub struct AlignedFeature {
     /// Mass-to-charge ratio (m/z) of the precursor ion of the feature.
     #[serde(rename = "ionMass", default, with = "crate::non_finite::option", skip_serializing_if = "Option::is_none")]
     pub ion_mass: Option<f64>,
+    #[serde(rename = "intensity", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
+    pub intensity: Option<Option<Box<models::Intensity>>>,
     /// Ion mode (charge) the feature has been measured in.
     #[serde(rename = "charge")]
     pub charge: i32,
@@ -80,6 +82,7 @@ impl AlignedFeature {
             name: None,
             external_feature_id: None,
             ion_mass: None,
+            intensity: None,
             charge,
             detected_adducts,
             rt_start_seconds: None,
