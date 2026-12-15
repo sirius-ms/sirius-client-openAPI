@@ -29,7 +29,9 @@ test_that("DeleteJob", {
     project_id <- "DeleteJob"
     project_dir <- paste(Sys.getenv("HOME"), paste0(project_id, ".sirius"), sep="/")
     projects_api$CreateProject(project_id, project_dir)
-    projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    import_job <- projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    # wait, so closing the project does not cancel a running import under the next test
+    api$wait_for_job_completion(project_id, import_job$id, 300)
 
     response_before <- api_instance$GetJobs(project_id)
     api_instance$DeleteJob(project_id, response_before[[1]]$id, await_deletion=TRUE)
@@ -89,7 +91,9 @@ test_that("DeleteJobs", {
     project_id <- "DeleteJob"
     project_dir <- paste(Sys.getenv("HOME"), paste0(project_id, ".sirius"), sep="/")
     projects_api$CreateProject(project_id, project_dir)
-    projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    import_job <- projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    # wait, so closing the project does not cancel a running import under the next test
+    api$wait_for_job_completion(project_id, import_job$id, 300)
 
     response_before <- api_instance$GetJobs(project_id)
     api_instance$DeleteJobs(project_id, await_deletion=TRUE)
@@ -146,7 +150,9 @@ test_that("GetJob", {
     project_id <- "GetJob"
     project_dir <- paste(Sys.getenv("HOME"), paste0(project_id, ".sirius"), sep="/")
     projects_api$CreateProject(project_id, project_dir)
-    projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    import_job <- projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    # wait, so closing the project does not cancel a running import under the next test
+    api$wait_for_job_completion(project_id, import_job$id, 300)
     job_id <- api_instance$GetJobs(project_id)[[1]]$id
 
     response <- api_instance$GetJob(project_id, job_id)
@@ -211,7 +217,9 @@ test_that("GetJobs", {
     project_id <- "GetJobs"
     project_dir <- paste(Sys.getenv("HOME"), paste0(project_id, ".sirius"), sep="/")
     projects_api$CreateProject(project_id, project_dir)
-    projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    import_job <- projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    # wait, so closing the project does not cancel a running import under the next test
+    api$wait_for_job_completion(project_id, import_job$id, 300)
 
     response <- api_instance$GetJobs(project_id)
     expect_true(inherits(response, "list"))
@@ -242,7 +250,9 @@ test_that("GetJobsPage", {
     project_id <- "GetJobsPage"
     project_dir <- paste(Sys.getenv("HOME"), paste0(project_id, ".sirius"), sep="/")
     projects_api$CreateProject(project_id, project_dir)
-    projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    import_job <- projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    # wait, so closing the project does not cancel a running import under the next test
+    api$wait_for_job_completion(project_id, import_job$id, 300)
 
     response <- api_instance$GetJobsPage(project_id)
     expect_true(inherits(response, "PagedModelJob"))
@@ -267,7 +277,9 @@ test_that("HasJobs", {
     project_id <- "HasJobs"
     project_dir <- paste(Sys.getenv("HOME"), paste0(project_id, ".sirius"), sep="/")
     projects_api$CreateProject(project_id, project_dir)
-    projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    import_job <- projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    # wait, so closing the project does not cancel a running import under the next test
+    api$wait_for_job_completion(project_id, import_job$id, 300)
 
     response <- api_instance$HasJobs(project_id)
     expect_true(inherits(response, "logical"))
@@ -313,7 +325,7 @@ test_that("StartJob", {
     project_dir <- paste(Sys.getenv("HOME"), paste0(project_id, ".sirius"), sep="/")
     projects_api$CreateProject(project_id, project_dir)
     import_job <- projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file, ignore_formulas=TRUE)
-    Sys.sleep(1)
+    api$wait_for_job_completion(project_id, import_job$id, 300)
 
     job_submission <- api_instance$GetDefaultJobConfig()
     job_submission$zodiacParams$enabled <- FALSE
@@ -354,7 +366,7 @@ test_that("StartJobFromConfig", {
     project_dir <- paste(Sys.getenv("HOME"), paste0(project_id, ".sirius"), sep="/")
     projects_api$CreateProject(project_id, project_dir)
     import_job <- projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file, ignore_formulas=TRUE)
-    Sys.sleep(1)
+    api$wait_for_job_completion(project_id, import_job$id, 300)
 
     job_submission <- api_instance$GetDefaultJobConfig()
     job_submission$zodiacParams$enabled <- FALSE
@@ -387,7 +399,9 @@ test_that("GetJobsPaged (deprecated alias)", {
     project_id <- "GetJobsPagedAlias"
     project_dir <- paste(Sys.getenv("HOME"), paste0(project_id, ".sirius"), sep="/")
     projects_api$CreateProject(project_id, project_dir)
-    projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    import_job <- projects_api$ImportPreprocessedDataAsJob(project_id, input_files=input_file)
+    # wait, so closing the project does not cancel a running import under the next test
+    api$wait_for_job_completion(project_id, import_job$id, 300)
 
     expect_warning(response <- api_instance$GetJobsPaged(project_id), "renamed")
     expect_true(inherits(response, "PagedModelJob"))

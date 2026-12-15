@@ -32,7 +32,10 @@ class TestJobsApi(unittest.TestCase):
         preproc_ms2_file_1 = path_to_demo_data + "/Kaempferol.ms"
         preproc_ms2_file_2 = path_to_demo_data + "/laudanosine.mgf"
         input_files = [preproc_ms2_file_1, preproc_ms2_file_2]
-        self.api.projects().import_preprocessed_data_as_job(self.project_id, input_files=input_files)
+        job = self.api.projects().import_preprocessed_data_as_job(self.project_id, input_files=input_files)
+        # wait, so tearDown does not close the project under a running import (a cancelled job can
+        # break the next test's import into the recreated project)
+        self.api.wait_for_job_completion(self.project_id, job.id, 300)
 
     def tearDown(self) -> None:
         self.api.projects().close_project(self.project_id)

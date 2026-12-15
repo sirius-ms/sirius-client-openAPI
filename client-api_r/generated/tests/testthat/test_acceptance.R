@@ -20,7 +20,7 @@ test_that("Test Acceptance", {
     project_dir <- paste(Sys.getenv("HOME"), paste0(project_id, ".sirius"), sep = "/")
     projects_api$CreateProject(project_id, project_dir)
     import_job <- projects_api$ImportPreprocessedDataAsJob(project_id, input_files = input_file, ignore_formulas = TRUE)
-    Sys.sleep(1)
+    api$wait_for_job_completion(project_id, import_job$id, 300)
 
     job_submission <- api_instance$GetDefaultJobConfig()
     job_submission$zodiacParams$enabled <- FALSE

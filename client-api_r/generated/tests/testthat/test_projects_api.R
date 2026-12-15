@@ -239,6 +239,8 @@ test_that("ImportMsRunDataAsJob", {
     var_parameters <- LcmsSubmissionParameters$new()
     response <- api_instance$ImportMsRunDataAsJob(project_id, input_files=var_input_files, parameters=var_parameters)
     expect_true(inherits(response, "Job"))
+    # wait, so closing the project does not cancel a running import under the next test
+    api$wait_for_job_completion(project_id, response$id, 300)
 
   }, finally = {
 
@@ -382,6 +384,8 @@ test_that("ImportPreprocessedDataAsJob", {
     var_input_files <- preproc_ms2_file_1
     response <- api_instance$ImportPreprocessedDataAsJob(project_id, input_files = var_input_files)
     expect_true(inherits(response, "Job"))
+    # wait, so closing the project does not cancel a running import under the next test
+    api$wait_for_job_completion(project_id, response$id, 300)
 
   }, finally = {
 
@@ -400,6 +404,8 @@ test_that("ImportPreprocessedDataAsJob", {
     var_input_files <- c(preproc_ms2_file_1)
     response <- api_instance$ImportPreprocessedDataAsJob(project_id, input_files = var_input_files)
     expect_true(inherits(response, "Job"))
+    # wait, so closing the project does not cancel a running import under the next test
+    api$wait_for_job_completion(project_id, response$id, 300)
 
   }, finally = {
 
@@ -418,6 +424,8 @@ test_that("ImportPreprocessedDataAsJob", {
     var_input_files <- c(preproc_ms2_file_1, preproc_ms2_file_2)
     response <- api_instance$ImportPreprocessedDataAsJob(project_id, input_files = var_input_files)
     expect_true(inherits(response, "Job"))
+    # wait, so closing the project does not cancel a running import under the next test
+    api$wait_for_job_completion(project_id, response$id, 300)
 
   }, finally = {
 
@@ -436,6 +444,8 @@ test_that("ImportPreprocessedDataAsJob", {
     var_input_files <- list(preproc_ms2_file_1)
     response <- api_instance$ImportPreprocessedDataAsJob(project_id, input_files = var_input_files)
     expect_true(inherits(response, "Job"))
+    # wait, so closing the project does not cancel a running import under the next test
+    api$wait_for_job_completion(project_id, response$id, 300)
 
   }, finally = {
 
@@ -454,6 +464,8 @@ test_that("ImportPreprocessedDataAsJob", {
     var_input_files <- list(preproc_ms2_file_1, preproc_ms2_file_2)
     response <- api_instance$ImportPreprocessedDataAsJob(project_id, input_files = var_input_files)
     expect_true(inherits(response, "Job"))
+    # wait, so closing the project does not cancel a running import under the next test
+    api$wait_for_job_completion(project_id, response$id, 300)
 
   }, finally = {
 
