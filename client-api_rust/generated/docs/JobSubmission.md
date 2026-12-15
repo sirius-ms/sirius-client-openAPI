@@ -1,0 +1,24 @@
+# JobSubmission
+
+## Properties
+
+Name | Type | Description | Notes
+------------ | ------------- | ------------- | -------------
+**fallback_adducts** | Option<**Vec<String>**> | Fallback adducts are considered if the auto-detection did not find any indication for an ion mode.  Pos Examples: [M+H]+,[M]+,[M+K]+,[M+Na]+,[M+H-H2O]+,[M+Na2-H]+,[M+2K-H]+,[M+NH4]+,[M+H3O]+,[M+MeOH+H]+,[M+ACN+H]+,[M+2ACN+H]+,[M+IPA+H]+,[M+ACN+Na]+,[M+DMSO+H]+  Neg Examples: [M-H]-,[M]-,[M+K-2H]-,[M+Cl]-,[M-H2O-H]-,[M+Na-2H]-,[M+FA-H]-,[M+Br]-,[M+HAc-H]-,[M+TFA-H]-,[M+ACN-H]- | [optional]
+**enforced_adducts** | Option<**Vec<String>**> | Enforced adducts that are always considered.  Pos Examples: [M+H]+,[M]+,[M+K]+,[M+Na]+,[M+H-H2O]+,[M+Na2-H]+,[M+2K-H]+,[M+NH4]+,[M+H3O]+,[M+MeOH+H]+,[M+ACN+H]+,[M+2ACN+H]+,[M+IPA+H]+,[M+ACN+Na]+,[M+DMSO+H]+  Neg Examples: [M-H]-,[M]-,[M+K-2H]-,[M+Cl]-,[M-H2O-H]-,[M+Na-2H]-,[M+FA-H]-,[M+Br]-,[M+HAc-H]-,[M+TFA-H]-,[M+ACN-H]- | [optional]
+**detectable_adducts** | Option<**Vec<String>**> | Detectable adducts which are only considered if there is an indication in the MS1 scan (e.g. correct mass delta).  Pos Examples: [M+H]+,[M]+,[M+K]+,[M+Na]+,[M+H-H2O]+,[M+Na2-H]+,[M+2K-H]+,[M+NH4]+,[M+H3O]+,[M+MeOH+H]+,[M+ACN+H]+,[M+2ACN+H]+,[M+IPA+H]+,[M+ACN+Na]+,[M+DMSO+H]+  Neg Examples: [M-H]-,[M]-,[M+K-2H]-,[M+Cl]-,[M-H2O-H]-,[M+Na-2H]-,[M+FA-H]-,[M+Br]-,[M+HAc-H]-,[M+TFA-H]-,[M+ACN-H]- | [optional]
+**recompute** | Option<**bool**> | Indicate if already existing result for a tool to be executed should be overwritten or not. | [optional]
+**spectra_search_params** | Option<[**models::SpectralLibrarySearch**](SpectralLibrarySearch.md)> |  | [optional]
+**formula_id_params** | Option<[**models::Sirius**](Sirius.md)> |  | [optional]
+**zodiac_params** | Option<[**models::Zodiac**](Zodiac.md)> |  | [optional]
+**fingerprint_prediction_params** | Option<[**models::FingerprintPrediction**](FingerprintPrediction.md)> |  | [optional]
+**canopus_params** | Option<[**models::Canopus**](Canopus.md)> |  | [optional]
+**structure_db_search_params** | Option<[**models::StructureDbSearch**](StructureDbSearch.md)> |  | [optional]
+**ms_novelist_params** | Option<[**models::MsNovelist**](MsNovelist.md)> |  | [optional]
+**config_map** | Option<**std::collections::HashMap<String, String>**> | As an alternative to the object based parameters, this map allows to store key value pairs  of ALL SIRIUS parameters. All possible parameters can be retrieved from SIRIUS via the respective endpoint. | [optional]
+**compound_ids** | Option<**Vec<String>**> | Compounds that should be the input for this Job  Will be converted to the respective alignedFeatureIds for computation.   At least one compoundId or alignedFeatureId needs to be specified. | [optional]
+**aligned_feature_ids** | Option<**Vec<String>**> | Features (aligned over runs) that should be the input for this Job   At least one compoundId or alignedFeatureId needs to be specified. | [optional]
+
+[[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
+
+

@@ -13,3 +13,4 @@
 Rsirius_*.tar.gz
 Rsirius.Rcheck
 .Rproj.user
+.env
