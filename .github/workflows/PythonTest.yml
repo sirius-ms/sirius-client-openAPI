@@ -16,7 +16,8 @@ on:
       sirius_version:
         required: false
         type: string
-  pull_request:
+  # Pull requests are tested through RunTests.yml, which calls this workflow only when the pull
+  # request touches this client; a pull_request trigger here would run it a second time.
 
 
 
