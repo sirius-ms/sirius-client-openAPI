@@ -54,7 +54,7 @@ No authorization required
 
 ## close_project
 
-> close_project(project_id, compact)
+> close_project(project_id, compact, compact_full)
 Close project-space and remove it from the application
 
 Close project-space and remove it from the application. The project will NOT be deleted from disk.  <p>  ATTENTION: This will cancel and remove all jobs running on this project before closing it.  If there are many jobs, this might take some time.
@@ -66,6 +66,7 @@ Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **project_id** | **String** | unique name/identifier of the project-space to be closed. | [required] |
 **compact** | Option<**bool**> | if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version. |  |[default to false]
+**compact_full** | Option<**bool**> | if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact. |  |[default to false]
 
 ### Return type
 

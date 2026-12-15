@@ -352,6 +352,17 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "compactFull",
+            "in": "query",
+            "description": "if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact.",
+            "required": false,
+            "deprecated": true,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -1776,7 +1787,8 @@
                   "topAnnotationsDeNovo",
                   "computedTools",
                   "qualities",
-                  "tags"
+                  "tags",
+                  "intensities"
                 ]
               },
               "default": [
@@ -1904,7 +1916,8 @@
                   "topAnnotationsDeNovo",
                   "computedTools",
                   "qualities",
-                  "tags"
+                  "tags",
+                  "intensities"
                 ]
               },
               "default": [
@@ -2020,7 +2033,8 @@
                   "topAnnotationsDeNovo",
                   "computedTools",
                   "qualities",
-                  "tags"
+                  "tags",
+                  "intensities"
                 ]
               },
               "default": [
@@ -2125,7 +2139,8 @@
                   "topAnnotationsDeNovo",
                   "computedTools",
                   "qualities",
-                  "tags"
+                  "tags",
+                  "intensities"
                 ]
               },
               "default": [
@@ -3741,7 +3756,8 @@
                   "topAnnotationsDeNovo",
                   "computedTools",
                   "qualities",
-                  "tags"
+                  "tags",
+                  "intensities"
                 ]
               },
               "default": [
@@ -4113,7 +4129,8 @@
                   "topAnnotationsDeNovo",
                   "computedTools",
                   "qualities",
-                  "tags"
+                  "tags",
+                  "intensities"
                 ]
               },
               "default": [
@@ -4296,7 +4313,8 @@
                   "topAnnotationsDeNovo",
                   "computedTools",
                   "qualities",
-                  "tags"
+                  "tags",
+                  "intensities"
                 ]
               },
               "default": [
@@ -7314,7 +7332,7 @@
           "Features"
         ],
         "summary": "Get features (aligned over runs) in the given project-space",
-        "description": "Get features (aligned over runs) in the given project-space.\n\n <h2>Supported filter syntax</h2>\n\n <p>The filter string must contain one or more clauses. A clause is prefixed\n by a field name.\n </p>\n\n Searchable fields are the indexed properties of the feature (e.g. <code>ionMass</code>, <code>name</code>,\n <code>quality</code>, <code>hasMsMs</code>), its annotations addressed via dot notation\n (e.g. <code>topAnnotations.structureAnnotation.structureName</code>), and project tags prefixed with the\n namespace <code>tags.</code> (e.g. <code>tags.MyTag</code>).\n Use the <code>searchable-fields</code> endpoint (getAlignedFeaturesSearchableFields) to list all fields that\n can be searched, including their value type, whether they support word based (full text) search, and\n whether results can be sorted by them.\n Possible value types are <strong>text</strong>, <strong>integer</strong>, <strong>double</strong>,\n <strong>boolean</strong>, <strong>date</strong>, or <strong>time</strong>.\n\n <p>The format of the <strong>date</strong> type is <code>yyyy-MM-dd</code> and of the <strong>time</strong> type is <code>HH\\:mm\\:ss</code>.</p>\n\n <p>A clause may be:</p>\n <ul>\n     <li>a <strong>term</strong>: field name followed by a colon and the search term, e.g. <code>tags.MyTagA:sample</code></li>\n     <li>a <strong>phrase</strong>: field name followed by a colon and the search phrase in doublequotes, e.g. <code>name:&quot;Bicuculline methiodide&quot;</code></li>\n     <li>a <strong>regular expression</strong>: field name followed by a colon and the regex in slashes, e.g. <code>tags.MyTagA:/[mb]oat/</code></li>\n     <li>a <strong>comparison</strong>: field name followed by a comparison operator and a value, e.g. <code>ionMass&lt;300</code></li>\n     <li>a <strong>range</strong>: field name followed by a colon and an open (indiced by <code>[ </code> and <code>] </code>) or (semi-)closed range (indiced by <code>{</code> and <code>}</code>), e.g. <code>ionMass:[300 TO 400]</code></li>\n     <li>a <strong>boolean</strong>: boolean fields are matched as follows: e.g. <code>hasMsMs:true</code>, <code>tags.MyTagA:false</code></li>\n     <li>a <strong>value-less</strong>: tags without values (See TagDefinition) are matched as follows: e.g. <code>tags.MyTagA:*</code> or <code>tags.MyTagA:true</code></li>\n </ul>\n\n <p>Clauses may be <strong>grouped</strong> with brackets <code>( </code> and <code>) </code> and / or <strong>joined</strong> with <code>AND</code> or <code>OR </code> (or <code>&amp;&amp; </code> and <code>|| </code>)</p>\n\n <h3>Example</h3>\n\n <p>The syntax allows to build complex filter queries such as:</p>\n\n <p><code>ionMass:[300 TO 400] AND quality:GOOD AND topAnnotations.compoundClassAnnotation.npcPathway:&quot;Alkaloids&quot; AND tags.city:&quot;new york&quot; OR tags.MyDateTag:[2023-10-01 TO 2023-12-24] OR tags.time&lt;10\\:00\\:00 </code></p>",
+        "description": "Get features (aligned over runs) in the given project-space.\n\n <h2>Supported filter syntax</h2>\n\n <p>The filter string must contain one or more clauses. A clause is prefixed\n by a field name.\n </p>\n\n Searchable fields are the indexed properties of the feature (e.g. <code>ionMass</code>, <code>intensityApex</code>, <code>name</code>,\n <code>quality</code>, <code>hasMsMs</code>), its annotations addressed via dot notation\n (e.g. <code>topAnnotations.structureAnnotation.structureName</code>), and project tags prefixed with the\n namespace <code>tags.</code> (e.g. <code>tags.MyTag</code>).\n Use the <code>searchable-fields</code> endpoint (getAlignedFeaturesSearchableFields) to list all fields that\n can be searched, including their value type, whether they support word based (full text) search, and\n whether results can be sorted by them.\n Possible value types are <strong>text</strong>, <strong>integer</strong>, <strong>double</strong>,\n <strong>boolean</strong>, <strong>date</strong>, or <strong>time</strong>.\n\n <p>The format of the <strong>date</strong> type is <code>yyyy-MM-dd</code> and of the <strong>time</strong> type is <code>HH\\:mm\\:ss</code>.</p>\n\n <p>A clause may be:</p>\n <ul>\n     <li>a <strong>term</strong>: field name followed by a colon and the search term, e.g. <code>tags.MyTagA:sample</code></li>\n     <li>a <strong>phrase</strong>: field name followed by a colon and the search phrase in doublequotes, e.g. <code>name:&quot;Bicuculline methiodide&quot;</code></li>\n     <li>a <strong>regular expression</strong>: field name followed by a colon and the regex in slashes, e.g. <code>tags.MyTagA:/[mb]oat/</code></li>\n     <li>a <strong>comparison</strong>: field name followed by a comparison operator and a value, e.g. <code>ionMass&lt;300</code></li>\n     <li>a <strong>range</strong>: field name followed by a colon and an open (indiced by <code>[ </code> and <code>] </code>) or (semi-)closed range (indiced by <code>{</code> and <code>}</code>), e.g. <code>ionMass:[300 TO 400]</code></li>\n     <li>a <strong>boolean</strong>: boolean fields are matched as follows: e.g. <code>hasMsMs:true</code>, <code>tags.MyTagA:false</code></li>\n     <li>a <strong>value-less</strong>: tags without values (See TagDefinition) are matched as follows: e.g. <code>tags.MyTagA:*</code> or <code>tags.MyTagA:true</code></li>\n </ul>\n\n <p>Clauses may be <strong>grouped</strong> with brackets <code>( </code> and <code>) </code> and / or <strong>joined</strong> with <code>AND</code> or <code>OR </code> (or <code>&amp;&amp; </code> and <code>|| </code>)</p>\n\n <h3>Example</h3>\n\n <p>The syntax allows to build complex filter queries such as:</p>\n\n <p><code>ionMass:[300 TO 400] AND quality:GOOD AND topAnnotations.compoundClassAnnotation.npcPathway:&quot;Alkaloids&quot; AND tags.city:&quot;new york&quot; OR tags.MyDateTag:[2023-10-01 TO 2023-12-24] OR tags.time&lt;10\\:00\\:00 </code></p>",
         "operationId": "getAlignedFeaturesPage",
         "parameters": [
           {
@@ -7397,7 +7415,8 @@
                   "topAnnotationsDeNovo",
                   "computedTools",
                   "qualities",
-                  "tags"
+                  "tags",
+                  "intensities"
                 ]
               },
               "default": [
@@ -8234,6 +8253,11 @@
             "type": "integer",
             "description": "Size in bytes this project consumes on disk. If NULL, information has not been requested (See OptField 'sizeInformation').",
             "format": "int64",
+            "nullable": true
+          },
+          "compactionRecommended": {
+            "type": "boolean",
+            "description": "Whether compacting this project would reclaim markedly more space than an ordinary compaction does, so\n that it is worth offering. What makes it worthwhile varies - a project written in an older, space-wasting\n storage format, or a large amount of data removed from it.\n If NULL, the information has not been requested (See OptField 'sizeInformation').",
             "nullable": true
           },
           "detectedAdducts": {
@@ -9397,6 +9421,9 @@
             "description": "Mass-to-charge ratio (m/z) of the precursor ion of the feature.",
             "format": "double"
           },
+          "intensity": {
+            "$ref": "#/components/schemas/Intensity"
+          },
           "charge": {
             "type": "integer",
             "description": "Ion mode (charge) the feature has been measured in.",
@@ -10168,6 +10195,37 @@
         "description": "Simple and easy serializable fragmentation tree model with annotated fragments/nodes and losses/edges\n Root fragment has index 0;\n Molecular formula and adduct are identical to the ones of the corresponding molecular formula candidate and SpectrumAnnotation",
         "nullable": true
       },
+      "Intensity": {
+        "type": "object",
+        "properties": {
+          "apex": {
+            "type": "number",
+            "description": "Peak height: the highest apex intensity over the runs the feature was detected in, or the precursor peak\n height for data without an LC-MS trace. In raw instrument counts.",
+            "format": "double",
+            "nullable": true
+          },
+          "auc": {
+            "type": "number",
+            "description": "Area under the chromatographic peak: the highest over the runs the feature was detected in. In raw\n instrument counts. Null for data without an LC-MS trace.",
+            "format": "double",
+            "nullable": true
+          },
+          "apexPercent": {
+            "type": "number",
+            "description": "Peak height in percent of the highest peak height its run has held, the best over its runs:\n <code>intensity.apexPercent:[10 TO *]</code> keeps the features that reach 10 % of that in at least one run.\n A feature without a run is compared with the highest peak height the project has held.",
+            "format": "double",
+            "nullable": true
+          },
+          "aucPercent": {
+            "type": "number",
+            "description": "Area under the peak in percent of the highest area its run has held, the best over its runs.\n Null for data without an LC-MS trace.",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "description": "The MS1 intensity of a feature (aligned over runs), as peak height and as area under the chromatographic\n peak, each in raw instrument counts and in percent of the strongest feature it is compared with.\n <p>\n The values in counts are the highest over the runs the feature was detected in, as in the quantification\n table. Data imported without an LC-MS trace (peak lists, features imported through the API) has the height\n of the precursor peak in its MS1 spectrum and no area.\n <p>\n The percentages compare the feature with the strongest feature its run has held - or, for a feature without\n a run, with the strongest feature the project has held - and take the best run. The reference only ever\n rises: after the strongest feature of a run is deleted, the remaining ones keep the percentage they had, so\n none of them reaches 100.\n <p>\n Each value is null when it is unknown.",
+        "nullable": true
+      },
       "IsotopePatternAnnotation": {
         "type": "object",
         "properties": {
@@ -10733,8 +10791,8 @@
           },
           "useDB": {
             "type": "boolean",
-            "description": "Specify whether structures should additionally be retrieved from the HMDB database.",
-            "default": true
+            "description": "Additionally look up known biotransformations in the online HMDB database (a third-party MySQL server\n operated by the BioTransformer authors), instead of relying on rule-based prediction alone.\n <p>\n WARNING: when enabled, the first block of the InChIKey (the 2D skeleton) of every input structure and\n of every predicted intermediate metabolite is sent to that external server over the internet. Do not\n enable this for confidential structures. Requires internet access; the lookup fails without it.\n Disabled by default.",
+            "default": false
           },
           "bioTransformerSequenceSteps": {
             "type": "array",

@@ -12,7 +12,7 @@
 """  # noqa: E501
 
 
-__version__ = "6.5.4"
+__version__ = "6.6.4"
 
 # Define package exports
 __all__ = [
@@ -85,6 +85,7 @@ __all__ = [
     "ImportResult",
     "Info",
     "InstrumentProfile",
+    "Intensity",
     "IsotopeMs2Strategy",
     "IsotopePatternAnnotation",
     "Job",
@@ -240,6 +241,7 @@ from PySirius.models.gui_info import GuiInfo as GuiInfo
 from PySirius.models.import_result import ImportResult as ImportResult
 from PySirius.models.info import Info as Info
 from PySirius.models.instrument_profile import InstrumentProfile as InstrumentProfile
+from PySirius.models.intensity import Intensity as Intensity
 from PySirius.models.isotope_ms2_strategy import IsotopeMs2Strategy as IsotopeMs2Strategy
 from PySirius.models.isotope_pattern_annotation import IsotopePatternAnnotation as IsotopePatternAnnotation
 from PySirius.models.job import Job as Job

@@ -30,11 +30,12 @@
 #' library(RSirius)
 #' var_project_id <- "project_id_example" # character | unique name/identifier of the project-space to be closed.
 #' var_compact <- FALSE # character | if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version. (Optional)
+#' var_compact_full <- FALSE # character | if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact. (Optional)
 #'
 #' #Close project-space and remove it from the application
 #' api_instance <- rsirius_api$new()
 #'
-#' api_instance$projects_api$CloseProject(var_project_id, compact = var_compact)
+#' api_instance$projects_api$CloseProject(var_project_id, compact = var_compact, compact_full = var_compact_full)
 #'
 #'
 #' ####################  Create  ####################
@@ -339,11 +340,12 @@ ProjectsApi <- R6::R6Class(
     #'
     #' @param project_id unique name/identifier of the project-space to be closed.
     #' @param compact (optional) if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version. (default value: FALSE)
+    #' @param compact_full (optional) if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact. (default value: FALSE)
     #' @param ... Other optional arguments
     #'
     #' @return void
-    CloseProject = function(project_id, compact = FALSE, ...) {
-      local_var_response <- self$CloseProjectWithHttpInfo(project_id, compact, ...)
+    CloseProject = function(project_id, compact = FALSE, compact_full = FALSE, ...) {
+      local_var_response <- self$CloseProjectWithHttpInfo(project_id, compact, compact_full, ...)
       if (is.null(local_var_response$status_code)) { # defensive: no status code means the call never reached the API
         local_var_response
       } else if (local_var_response$status_code >= 200 && local_var_response$status_code <= 299) {
@@ -362,10 +364,11 @@ ProjectsApi <- R6::R6Class(
     #'
     #' @param project_id unique name/identifier of the project-space to be closed.
     #' @param compact (optional) if true, compact project storage after closing. DEPRECATED: Compacting acts on the local filesystem and will likely be removed in a later version. (default value: FALSE)
+    #' @param compact_full (optional) if true, compact and rewrite every storage page, even where that does not look necessary - for example to convert a project written in an older, space-wasting format. Implies compact. Reads and writes the whole project and needs free disk space for a second copy of it, so it takes considerably longer than compact. DEPRECATED: acts on the local filesystem, like compact. (default value: FALSE)
     #' @param ... Other optional arguments
     #'
     #' @return API response (void) with additional information such as HTTP status code, headers
-    CloseProjectWithHttpInfo = function(project_id, compact = FALSE, ...) {
+    CloseProjectWithHttpInfo = function(project_id, compact = FALSE, compact_full = FALSE, ...) {
       args <- list(...)
       query_params <- list()
       header_params <- c()
@@ -381,7 +384,10 @@ ProjectsApi <- R6::R6Class(
 
 
 
+
       query_params[["compact"]] <- `compact`
+
+      query_params[["compactFull"]] <- `compact_full`
 
       local_var_url_path <- "/api/projects/{projectId}"
       if (!missing(`project_id`)) {

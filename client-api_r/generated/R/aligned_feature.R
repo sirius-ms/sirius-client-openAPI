@@ -12,6 +12,7 @@
 #' @field name Informative, human-readable name of the feature. character [optional]
 #' @field externalFeatureId Externally provided FeatureId (e.g. by some preprocessing tool).  This FeatureId is NOT used by SIRIUS but is stored to ease mapping information back to the source. character [optional]
 #' @field ionMass Mass-to-charge ratio (m/z) of the precursor ion of the feature. numeric [optional]
+#' @field intensity  \link{Intensity} [optional]
 #' @field charge Ion mode (charge) the feature has been measured in. integer
 #' @field detectedAdducts Adducts that have been detected for the feature during preprocessing.  Never empty: if no adduct could be detected, the unknown ion type matching the feature's  charge ([M+?]+ or [M+?]-) is reported instead, so every feature is filterable by adduct. list(character)
 #' @field rtStartSeconds Start of the retention time range the feature was detected in, in seconds. numeric [optional]
@@ -38,6 +39,7 @@ AlignedFeature <- R6::R6Class(
     `name` = NULL,
     `externalFeatureId` = NULL,
     `ionMass` = NULL,
+    `intensity` = NULL,
     `charge` = NULL,
     `detectedAdducts` = NULL,
     `rtStartSeconds` = NULL,
@@ -64,6 +66,7 @@ AlignedFeature <- R6::R6Class(
     #' @param name Informative, human-readable name of the feature.
     #' @param externalFeatureId Externally provided FeatureId (e.g. by some preprocessing tool).  This FeatureId is NOT used by SIRIUS but is stored to ease mapping information back to the source.
     #' @param ionMass Mass-to-charge ratio (m/z) of the precursor ion of the feature.
+    #' @param intensity intensity
     #' @param rtStartSeconds Start of the retention time range the feature was detected in, in seconds.
     #' @param rtEndSeconds End of the retention time range the feature was detected in, in seconds.
     #' @param rtApexSeconds Retention time of the intensity apex of the feature, in seconds.
@@ -78,7 +81,7 @@ AlignedFeature <- R6::R6Class(
     #' @param qualities Qualities per top level quality category.
     #' @param tags Key: tagName, value: tag
     #' @param ... Other optional arguments.
-    initialize = function(`charge`, `detectedAdducts`, `alignedFeatureId` = NULL, `compoundId` = NULL, `name` = NULL, `externalFeatureId` = NULL, `ionMass` = NULL, `rtStartSeconds` = NULL, `rtEndSeconds` = NULL, `rtApexSeconds` = NULL, `quality` = NULL, `hasMs1` = NULL, `hasMsMs` = NULL, `msData` = NULL, `topAnnotations` = NULL, `topAnnotationsDeNovo` = NULL, `computing` = NULL, `computedTools` = NULL, `qualities` = NULL, `tags` = NULL, ...) {
+    initialize = function(`charge`, `detectedAdducts`, `alignedFeatureId` = NULL, `compoundId` = NULL, `name` = NULL, `externalFeatureId` = NULL, `ionMass` = NULL, `intensity` = NULL, `rtStartSeconds` = NULL, `rtEndSeconds` = NULL, `rtApexSeconds` = NULL, `quality` = NULL, `hasMs1` = NULL, `hasMsMs` = NULL, `msData` = NULL, `topAnnotations` = NULL, `topAnnotationsDeNovo` = NULL, `computing` = NULL, `computedTools` = NULL, `qualities` = NULL, `tags` = NULL, ...) {
       if (!missing(`charge`)) {
         if (!(is.numeric(`charge`) && length(`charge`) == 1)) {
           stop(paste("Error! Invalid data for `charge`. Must be an integer:", `charge`))
@@ -122,6 +125,10 @@ AlignedFeature <- R6::R6Class(
           stop(paste("Error! Invalid data for `ionMass`. Must be a number:", `ionMass`))
         }
         self$`ionMass` <- `ionMass`
+      }
+      if (!is.null(`intensity`)) {
+        stopifnot(R6::is.R6(`intensity`))
+        self$`intensity` <- `intensity`
       }
       if (!is.null(`rtStartSeconds`)) {
         if (!(is.numeric(`rtStartSeconds`) && length(`rtStartSeconds`) == 1)) {
@@ -247,6 +254,10 @@ AlignedFeature <- R6::R6Class(
         AlignedFeatureObject[["ionMass"]] <-
           self$`ionMass`
       }
+      if (!is.null(self$`intensity`)) {
+        AlignedFeatureObject[["intensity"]] <-
+          self$`intensity`$toSimpleType()
+      }
       if (!is.null(self$`charge`)) {
         AlignedFeatureObject[["charge"]] <-
           self$`charge`
@@ -331,6 +342,11 @@ AlignedFeature <- R6::R6Class(
       }
       if (!is.null(this_object$`ionMass`)) {
         self$`ionMass` <- this_object$`ionMass`
+      }
+      if (!is.null(this_object$`intensity`)) {
+        `intensity_object` <- Intensity$new()
+        `intensity_object`$fromJSON(jsonlite::toJSON(this_object$`intensity`, auto_unbox = TRUE, digits = NA, null = 'null'))
+        self$`intensity` <- `intensity_object`
       }
       if (!is.null(this_object$`charge`)) {
         self$`charge` <- this_object$`charge`
@@ -417,6 +433,7 @@ AlignedFeature <- R6::R6Class(
       self$`name` <- this_object$`name`
       self$`externalFeatureId` <- this_object$`externalFeatureId`
       self$`ionMass` <- this_object$`ionMass`
+      self$`intensity` <- Intensity$new()$fromJSON(jsonlite::toJSON(this_object$`intensity`, auto_unbox = TRUE, digits = NA, null = 'null'))
       self$`charge` <- this_object$`charge`
       self$`detectedAdducts` <- ApiClient$new()$deserializeObj(this_object$`detectedAdducts`, "set[character]", loadNamespace("RSirius"))
       if (!identical(self$`detectedAdducts`, unique(self$`detectedAdducts`))) {

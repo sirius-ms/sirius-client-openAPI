@@ -15,6 +15,7 @@
 #' @field numOfFeatures Number of features (aligned over runs) in this project. If NULL, information has not been requested (See OptField 'sizeInformation'). integer [optional]
 #' @field numOfCompounds Number of compounds (group of ion identities) in this project. If NULL, information has not been requested (See OptField 'sizeInformation') or might be unavailable for this project type. integer [optional]
 #' @field numOfBytes Size in bytes this project consumes on disk. If NULL, information has not been requested (See OptField 'sizeInformation'). integer [optional]
+#' @field compactionRecommended Whether compacting this project would reclaim markedly more space than an ordinary compaction does, so  that it is worth offering. What makes it worthwhile varies - a project written in an older, space-wasting  storage format, or a large amount of data removed from it.  If NULL, the information has not been requested (See OptField 'sizeInformation'). character [optional]
 #' @field detectedAdducts Set of all detected adducts available in this project. list(character) [optional]
 #' @importFrom R6 R6Class
 #' @importFrom jsonlite fromJSON toJSON
@@ -30,6 +31,7 @@ ProjectInfo <- R6::R6Class(
     `numOfFeatures` = NULL,
     `numOfCompounds` = NULL,
     `numOfBytes` = NULL,
+    `compactionRecommended` = NULL,
     `detectedAdducts` = NULL,
 
     #' @description
@@ -43,9 +45,10 @@ ProjectInfo <- R6::R6Class(
     #' @param numOfFeatures Number of features (aligned over runs) in this project. If NULL, information has not been requested (See OptField 'sizeInformation').
     #' @param numOfCompounds Number of compounds (group of ion identities) in this project. If NULL, information has not been requested (See OptField 'sizeInformation') or might be unavailable for this project type.
     #' @param numOfBytes Size in bytes this project consumes on disk. If NULL, information has not been requested (See OptField 'sizeInformation').
+    #' @param compactionRecommended Whether compacting this project would reclaim markedly more space than an ordinary compaction does, so  that it is worth offering. What makes it worthwhile varies - a project written in an older, space-wasting  storage format, or a large amount of data removed from it.  If NULL, the information has not been requested (See OptField 'sizeInformation').
     #' @param detectedAdducts Set of all detected adducts available in this project.
     #' @param ... Other optional arguments.
-    initialize = function(`projectId` = NULL, `location` = NULL, `description` = NULL, `type` = NULL, `compatible` = NULL, `numOfFeatures` = NULL, `numOfCompounds` = NULL, `numOfBytes` = NULL, `detectedAdducts` = NULL, ...) {
+    initialize = function(`projectId` = NULL, `location` = NULL, `description` = NULL, `type` = NULL, `compatible` = NULL, `numOfFeatures` = NULL, `numOfCompounds` = NULL, `numOfBytes` = NULL, `compactionRecommended` = NULL, `detectedAdducts` = NULL, ...) {
       if (!is.null(`projectId`)) {
         if (!(is.character(`projectId`) && length(`projectId`) == 1)) {
           stop(paste("Error! Invalid data for `projectId`. Must be a string:", `projectId`))
@@ -96,6 +99,12 @@ ProjectInfo <- R6::R6Class(
           stop(paste("Error! Invalid data for `numOfBytes`. Must be an integer:", `numOfBytes`))
         }
         self$`numOfBytes` <- `numOfBytes`
+      }
+      if (!is.null(`compactionRecommended`)) {
+        if (!(is.logical(`compactionRecommended`) && length(`compactionRecommended`) == 1)) {
+          stop(paste("Error! Invalid data for `compactionRecommended`. Must be a boolean:", `compactionRecommended`))
+        }
+        self$`compactionRecommended` <- `compactionRecommended`
       }
       if (!is.null(`detectedAdducts`)) {
         stopifnot(is.vector(`detectedAdducts`), length(`detectedAdducts`) != 0)
@@ -170,6 +179,10 @@ ProjectInfo <- R6::R6Class(
         ProjectInfoObject[["numOfBytes"]] <-
           self$`numOfBytes`
       }
+      if (!is.null(self$`compactionRecommended`)) {
+        ProjectInfoObject[["compactionRecommended"]] <-
+          self$`compactionRecommended`
+      }
       if (!is.null(self$`detectedAdducts`)) {
         ProjectInfoObject[["detectedAdducts"]] <-
           self$`detectedAdducts`
@@ -211,6 +224,9 @@ ProjectInfo <- R6::R6Class(
       if (!is.null(this_object$`numOfBytes`)) {
         self$`numOfBytes` <- this_object$`numOfBytes`
       }
+      if (!is.null(this_object$`compactionRecommended`)) {
+        self$`compactionRecommended` <- this_object$`compactionRecommended`
+      }
       if (!is.null(this_object$`detectedAdducts`)) {
         self$`detectedAdducts` <- ApiClient$new()$deserializeObj(this_object$`detectedAdducts`, "set[character]", loadNamespace("RSirius"))
         if (!identical(self$`detectedAdducts`, unique(self$`detectedAdducts`))) {
@@ -249,6 +265,7 @@ ProjectInfo <- R6::R6Class(
       self$`numOfFeatures` <- this_object$`numOfFeatures`
       self$`numOfCompounds` <- this_object$`numOfCompounds`
       self$`numOfBytes` <- this_object$`numOfBytes`
+      self$`compactionRecommended` <- this_object$`compactionRecommended`
       self$`detectedAdducts` <- ApiClient$new()$deserializeObj(this_object$`detectedAdducts`, "set[character]", loadNamespace("RSirius"))
       if (!identical(self$`detectedAdducts`, unique(self$`detectedAdducts`))) {
         stop("Error! Items in `detectedAdducts` are not unique.")
