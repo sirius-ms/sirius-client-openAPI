@@ -55,7 +55,12 @@ runs:
         url="https://github.com/sirius-ms/sirius/releases/download/v${VERSION}/sirius-${VERSION}-${package}.zip"
         echo "Downloading $url"
         curl -fsSL --retry 5 --retry-all-errors "$url" -o sirius.zip
-        unzip -q sirius.zip
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          # Git Bash has no unzip on the runners; the tar of Windows itself reads zip files
+          "$SYSTEMROOT/System32/tar.exe" -xf sirius.zip
+        else
+          unzip -q sirius.zip
+        fi
         rm sirius.zip
         if [ ! -f "$launcher" ]; then
           echo "::error::$launcher is missing in sirius-${VERSION}-${package}.zip, its layout must have changed"
