@@ -17,7 +17,7 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use sirius_client::models::{AccountCredentials, Job, JobState};
-use sirius_client::{Api, SiriusApi, SiriusSdk};
+use sirius_client::{Api, SiriusApi, SiriusSDK};
 use tokio::sync::{Mutex, MutexGuard};
 
 /// Upper bound for jobs the tests wait for.
@@ -46,7 +46,7 @@ pub fn port() -> u16 {
 /// Waits for the other tests of this binary, then attaches to SIRIUS and makes sure it is logged in.
 pub async fn connect() -> Session {
     let serial = SERIAL.lock().await;
-    let api = SiriusSdk::new().connect(&format!("http://localhost:{}", port()));
+    let api = SiriusSDK::new().connect(&format!("http://localhost:{}", port()));
     let account = api.login_and_account_api();
     if !account.is_logged_in().await.expect("SIRIUS is not reachable") {
         if let (Ok(username), Ok(password)) = (std::env::var("SIRIUS_USER"), std::env::var("SIRIUS_PW")) {

@@ -12,7 +12,7 @@ use sirius_client::models::{
     AccountCredentials, BioTransformerParameters, BioTransformerSequenceStep, JobOptField, JobState,
     LcmsSubmissionParameters, MetabolicTransformation, SearchableDatabaseParameters,
 };
-use sirius_client::{Api, SiriusApi, SiriusSdk, StartOptions};
+use sirius_client::{Api, SiriusApi, SiriusSDK, StartOptions};
 
 const JOB_TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -39,7 +39,7 @@ async fn login(api: &SiriusApi) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn sirius_end_to_end() {
-    let mut sdk = SiriusSdk::new();
+    let mut sdk = SiriusSDK::new();
     let attached_port = std::env::var("SIRIUS_PORT").ok().map(|p| p.parse::<u16>().expect("SIRIUS_PORT"));
     let api = match attached_port {
         Some(port) => sdk.connect(&format!("http://localhost:{port}")),

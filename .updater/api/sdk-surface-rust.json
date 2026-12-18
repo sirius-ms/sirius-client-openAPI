@@ -9813,7 +9813,7 @@
    },
    "origin": null
   },
-  "SiriusSdk": {
+  "SiriusSDK": {
    "bases": [
     "struct"
    ],
@@ -11481,6 +11481,7 @@
   "Api",
   "SdkError",
   "SiriusApi",
+  "SiriusSDK",
   "SiriusSdk",
   "StartOptions",
   "apis",

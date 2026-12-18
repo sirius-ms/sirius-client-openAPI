@@ -64,9 +64,10 @@ pub mod sirius_api;
 pub mod sirius_sdk;
 pub use apis::Api;
 pub use sirius_api::SiriusApi;
-pub use sirius_sdk::{SdkError, SiriusSdk, StartOptions};
+#[allow(deprecated)]
+pub use sirius_sdk::{SdkError, SiriusSDK, SiriusSdk, StartOptions};
 EOF
-# SiriusSdk and SiriusApi poll with tokio::time
+# SiriusSDK and SiriusApi poll with tokio::time
 perl -pi -e 's/^(async-trait = .*)$/$1\ntokio = { version = "^1.46.0", features = ["time"] }/' "$out/Cargo.toml"
 grep -q '^tokio = ' "$out/Cargo.toml"
 # Integration tests in generated/tests (kept across regeneration) run on the tokio test runtime;
@@ -76,7 +77,7 @@ printf '\n[dev-dependencies]\ntokio = { version = "^1.46.0", features = ["macros
 # Package metadata: the generator writes its own authors, the spec's description and "Unlicense"
 perl -0777 -pi -e '
   s/^authors = .*\n//m;
-  s/^description = .*$/description = "Client for the SIRIUS REST API: generated endpoint bindings plus SiriusSdk to start, attach to and shut down a local SIRIUS"/m;
+  s/^description = .*$/description = "Client for the SIRIUS REST API: generated endpoint bindings plus SiriusSDK to start, attach to and shut down a local SIRIUS"/m;
   s/^# Override this license.*\n//m;
   s{^license = .*$}{license = "Apache-2.0"\nrepository = "https://github.com/sirius-ms/sirius-client-openAPI"\nhomepage = "https://v6.docs.sirius-ms.io/"\nkeywords = ["sirius", "mass-spectrometry", "metabolomics", "openapi"]}m;
 ' "$out/Cargo.toml"
