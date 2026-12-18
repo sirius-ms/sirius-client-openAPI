@@ -17,9 +17,9 @@ on:
 jobs:
   changes:
     # Which clients a pull request touches, so only their tests run. Changes to the API definition,
-    # the SIRIUS version, the shared test data or this workflow test every client, and so does every
-    # run outside a pull request (NewUpdate, manual runs). Skipped test jobs do not block a merge:
-    # the only required check is CompatGate, which always runs.
+    # the SIRIUS version, the shared test data, the shared actions or this workflow test every
+    # client, and so does every run outside a pull request (NewUpdate, manual runs). Skipped test
+    # jobs do not block a merge: the only required check is CompatGate, which always runs.
     runs-on: ubuntu-latest
     outputs:
       python: ${{ steps.filter.outputs.python }}
@@ -43,7 +43,7 @@ jobs:
           files=$(git diff --name-only "$BASE...$HEAD")
           echo "Changed files:"
           echo "$files"
-          shared='^\.updater/(api|clientTests)/|^\.github/workflows/RunTests\.yml$'
+          shared='^\.updater/(api|clientTests)/|^\.github/actions/|^\.github/workflows/RunTests\.yml$'
           affected() {
             if grep -qE "$shared|$2" <<< "$files"; then echo "$1=true"; else echo "$1=false"; fi | tee -a "$GITHUB_OUTPUT"
           }

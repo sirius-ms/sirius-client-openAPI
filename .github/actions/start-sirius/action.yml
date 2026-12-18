@@ -1,0 +1,104 @@
+name: Start SIRIUS
+description: >
+  Downloads the SIRIUS release for the runner's operating system and the tomato_small example
+  project, starts the REST service on port 8080 and waits until it answers. Used by all client
+  tests; everything that differs between Linux, macOS and Windows SIRIUS builds belongs in here.
+
+inputs:
+  sirius-version:
+    description: "SIRIUS version, defaults to .updater/api/packageVersion.txt and then to the latest release"
+    required: false
+    default: ""
+  tomato-small-url:
+    description: "Download link of the tomato_small example project (TOMATO_SMALL_DOWNLOAD_LINK secret)"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Determine SIRIUS version
+      id: version
+      shell: bash
+      env:
+        VERSION: ${{ inputs.sirius-version }}
+      run: |
+        if [ -n "$VERSION" ]; then
+          echo "Using version from workflow input: $VERSION"
+        elif [ -f .updater/api/packageVersion.txt ]; then
+          VERSION=$(tr -d '[:space:]' < .updater/api/packageVersion.txt)
+          echo "Using version from packageVersion.txt: $VERSION"
+        else
+          VERSION=$(curl -fsS https://api.github.com/repos/sirius-ms/sirius/releases/latest | jq -r '.tag_name' | sed 's/^v//')
+          echo "No version found, using the latest release: $VERSION"
+        fi
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+    - name: Download SIRIUS
+      id: sirius
+      shell: bash
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        # Package name and launcher as built by sirius_dist/build.gradle in sirius-ms/sirius.
+        # macOS: the launcher is a zsh script inside the app bundle.
+        # Windows: sirius.exe is the console launcher, sirius-gui.exe would detach from the shell.
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64)   package=linux-x64;   launcher=sirius/bin/sirius ;;
+          Linux-ARM64) package=linux-arm64; launcher=sirius/bin/sirius ;;
+          macOS-X64)   package=macos-x64;   launcher=sirius.app/Contents/MacOS/sirius ;;
+          macOS-ARM64) package=macos-arm64; launcher=sirius.app/Contents/MacOS/sirius ;;
+          Windows-X64) package=win-x64;     launcher=sirius/sirius.exe ;;
+          *) echo "::error::There is no SIRIUS build for $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+        esac
+        mkdir -p "$RUNNER_TEMP/sirius"
+        cd "$RUNNER_TEMP/sirius"
+        url="https://github.com/sirius-ms/sirius/releases/download/v${VERSION}/sirius-${VERSION}-${package}.zip"
+        echo "Downloading $url"
+        curl -fsSL --retry 5 --retry-all-errors "$url" -o sirius.zip
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          # Git Bash has no unzip on the runners; the tar of Windows itself reads zip files
+          "$SYSTEMROOT/System32/tar.exe" -xf sirius.zip
+        else
+          unzip -q sirius.zip
+        fi
+        rm sirius.zip
+        if [ ! -f "$launcher" ]; then
+          echo "::error::$launcher is missing in sirius-${VERSION}-${package}.zip, its layout must have changed"
+          ls -la . ./*
+          exit 1
+        fi
+        echo "launcher=$launcher" >> "$GITHUB_OUTPUT"
+
+    - name: Download tomato_small project space
+      # stored in Git LFS, which the checkout does not fetch
+      shell: bash
+      env:
+        URL: ${{ inputs.tomato-small-url }}
+      run: |
+        curl -fsSL --retry 5 --retry-all-errors "$URL" -o .updater/clientTests/Data/tomato_small.sirius
+        chmod 666 .updater/clientTests/Data/tomato_small.sirius
+
+    - name: Run Rest Api
+      shell: bash
+      env:
+        LAUNCHER: ${{ steps.sirius.outputs.launcher }}
+      run: |
+        # --headless: macOS and Windows runners have a display, Linux runners do not
+        log="$RUNNER_TEMP/sirius.log"
+        "$RUNNER_TEMP/sirius/$LAUNCHER" REST -p 8080 -s --headless > "$log" 2>&1 < /dev/null &
+        pid=$!
+        for _ in $(seq 180); do
+          if curl -fs -o /dev/null http://localhost:8080/actuator/health; then
+            echo "SIRIUS is up"
+            exit 0
+          fi
+          if ! kill -0 "$pid" 2> /dev/null; then
+            echo "::error::SIRIUS exited during startup"
+            cat "$log"
+            exit 1
+          fi
+          sleep 1
+        done
+        echo "::error::SIRIUS did not answer on port 8080 in time"
+        cat "$log"
+        exit 1
