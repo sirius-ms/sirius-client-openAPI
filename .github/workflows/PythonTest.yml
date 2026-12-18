@@ -28,13 +28,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # every Python version on Linux, the oldest and the newest one on macOS and Windows
+        # every Python version on Linux, the oldest and the newest one on Windows, the newest one on
+        # both kinds of Mac. GitHub starts only about two arm64 Mac jobs at a time and drops the
+        # others after 15 minutes, so all workflows together keep to two of them.
         os: [ ubuntu-latest ]
         python-version: [ "3.10", "3.11", "3.12", "3.13", "3.14", "3.15" ]
         include:
           - { os: windows-latest, python-version: "3.10" }
           - { os: windows-latest, python-version: "3.15" }
-          - { os: macos-latest, python-version: "3.10" }
           - { os: macos-latest, python-version: "3.15" }
           # Intel Macs have their own SIRIUS build, macos-latest is arm64
           - { os: macos-26-intel, python-version: "3.15" }

@@ -49,7 +49,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest, windows-latest, macos-latest ]
+        # an Intel Mac: the arm64 Mac jobs are kept to two (see PythonTest.yml)
+        os: [ ubuntu-latest, windows-latest, macos-26-intel ]
     env:
       SIRIUS_USER: ${{ secrets.SIRIUS_USER }}
       SIRIUS_PW: ${{ secrets.SIRIUS_PW }}

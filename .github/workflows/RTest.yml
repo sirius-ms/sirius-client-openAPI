@@ -28,13 +28,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # every R version on Linux; on macOS and Windows the two CRAN builds binary packages for
+        # every R version on Linux; on Windows the two CRAN builds binary packages for, on macOS
+        # the newest one (one arm64 Mac job, see PythonTest.yml)
         os: [ ubuntu-latest ]
         r-version: [ "4.1", "4.2", "4.3", "4.4", "4.5", "4.6" ]
         include:
           - { os: windows-latest, r-version: "4.5" }
           - { os: windows-latest, r-version: "4.6" }
-          - { os: macos-latest, r-version: "4.5" }
           - { os: macos-latest, r-version: "4.6" }
     env:
       SIRIUS_USER: ${{ secrets.SIRIUS_USER }}
