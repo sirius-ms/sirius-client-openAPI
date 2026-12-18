@@ -143,7 +143,7 @@ jobs:
         working-directory: client-api_r
       - name: Generate and format Rust package
         # Generates from api-docs-enums.json, patches known generator bugs (fails if the patches stop
-        # matching) and copies in the hand-written SiriusSdk/SiriusApi.
+        # matching) and copies in the hand-written SiriusSDK/SiriusApi.
         env:
           OPENAPI_GENERATOR: java -jar .updater/openapi_generator/openapi-generator-cli-7.27.jar
         run: bash client-api_rust/generate.sh

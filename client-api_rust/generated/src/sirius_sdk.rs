@@ -89,7 +89,7 @@ impl From<std::io::Error> for SdkError {
 
 pub type Result<T, E = SdkError> = core::result::Result<T, E>;
 
-/// Options for [`SiriusSdk::start`]. `Default` starts `sirius` from `SIRIUS_EXE` or PATH on a port chosen by SIRIUS.
+/// Options for [`SiriusSDK::start`]. `Default` starts `sirius` from `SIRIUS_EXE` or PATH on a port chosen by SIRIUS.
 #[derive(Debug, Clone, Default)]
 pub struct StartOptions {
     /// SIRIUS executable; falls back to `SIRIUS_EXE`, then `sirius` in PATH.
@@ -108,7 +108,7 @@ pub struct StartOptions {
 
 /// Starts, attaches to and shuts down a local SIRIUS REST service.
 #[derive(Debug, Default)]
-pub struct SiriusSdk {
+pub struct SiriusSDK {
     port: Option<u16>,
     process: Option<Child>,
     process_id: Option<u32>,
@@ -118,7 +118,11 @@ pub struct SiriusSdk {
     configuration: Option<Arc<Configuration>>,
 }
 
-impl SiriusSdk {
+/// Old name of [`SiriusSDK`], kept so existing code still compiles.
+#[deprecated(note = "renamed to SiriusSDK")]
+pub type SiriusSdk = SiriusSDK;
+
+impl SiriusSDK {
     pub fn new() -> Self {
         Self::default()
     }

@@ -15,4 +15,5 @@ pub mod sirius_api;
 pub mod sirius_sdk;
 pub use apis::Api;
 pub use sirius_api::SiriusApi;
-pub use sirius_sdk::{SdkError, SiriusSdk, StartOptions};
+#[allow(deprecated)]
+pub use sirius_sdk::{SdkError, SiriusSDK, SiriusSdk, StartOptions};

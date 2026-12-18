@@ -12,6 +12,12 @@
       "added": "2026-12-15",
       "by": "joXemMx",
       "reason": "SIRIUS 6.6.4 adds the optional compactFull query parameter to close project; Rust has no keyword arguments, so callers add one more None. Python and R are unaffected."
+    },
+    {
+      "id": "rust:class-removed:SiriusSdk",
+      "added": "2026-12-18",
+      "by": "joXemMx",
+      "reason": "Renamed to SiriusSDK to match the Python and R SDKs. A deprecated `pub type SiriusSdk = SiriusSDK` alias is still exported, so existing code compiles with a warning; the surface extractor does not record type aliases."
     }
   ]
 }

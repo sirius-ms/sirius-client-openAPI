@@ -12,7 +12,7 @@ use sirius_client::models::{
     BasicSpectrum, Deviation, LcmsSubmissionParameters, SpectralLibrarySearch, StructureCandidateFormula,
     ZodiacEdgeFilterThresholds,
 };
-use sirius_client::{Api, SiriusApi, SiriusSdk};
+use sirius_client::{Api, SiriusApi, SiriusSDK};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
@@ -30,7 +30,7 @@ struct Request {
 /// Returns an API client for that port and the recorded request.
 async fn serve_once(status: u16, content_type: &'static str, body: &'static str) -> (SiriusApi, JoinHandle<Request>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind local port");
-    let api = SiriusSdk::new().connect(&format!("http://{}", listener.local_addr().expect("local address")));
+    let api = SiriusSDK::new().connect(&format!("http://{}", listener.local_addr().expect("local address")));
     let server = tokio::spawn(async move {
         let (mut stream, _) = listener.accept().await.expect("accept");
         let request = read_request(&mut stream).await;
